@@ -14,6 +14,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertTrue
+import java.time.LocalDate
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -142,5 +143,32 @@ class WeekLogicTest {
             assertTrue("配色下标越界：${c.id} -> $i", i in 0..5)
             assertEquals("同一门课每次都该取到同色", i, courseColorIndex(c.id))
         }
+    }
+
+    /** 只有 `weeks` 精确集合、没有 week_from/week_to 的时段（教务真会这么给） */
+    private fun slotOnlyWeeks(weeks: String) = Slot(
+        id = 1, course_id = 1, weekday = 1, p_start = 1, p_end = 2,
+        time_text = null, room = null, sort = 0,
+        week_from = null, week_to = null, weeks = weeks,
+    )
+
+    @Test
+    fun `周次范围要认精确周次集合`() {
+        // 只按 week_from/week_to 取范围会得到 1..1 —— 周次条上就只剩一格，点不到第 8 周
+        val r = weeksWithClass(listOf(slotOnlyWeeks("3,4,5,8")))
+        assertEquals(3, r.first)
+        assertEquals(8, r.last)
+    }
+
+    @Test
+    fun `本周按钮的目标周被夹进课表实际周次`() {
+        val start = "2026-08-31"      // 第 1 周周一
+        val rng = 3..19
+        // 开学前（第 -1 周）→ 落到第一周
+        assertEquals(3, currentWeekNo(start, LocalDate.parse("2026-08-20"), rng))
+        // 学期中第 6 周（2026-10-05 周一）→ 就是 6
+        assertEquals(6, currentWeekNo(start, LocalDate.parse("2026-10-05"), rng))
+        // 结课后（2027-02-01，第 23 周）→ 落到最后一周，而不是一个空页
+        assertEquals(19, currentWeekNo(start, LocalDate.parse("2027-02-01"), rng))
     }
 }

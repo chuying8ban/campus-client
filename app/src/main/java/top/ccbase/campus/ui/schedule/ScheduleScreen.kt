@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import android.content.res.Configuration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -27,6 +28,7 @@ import top.ccbase.campus.CampusApplication
 import top.ccbase.campus.data.local.CampusDb
 import top.ccbase.campus.data.local.Course
 import top.ccbase.campus.data.local.Slot
+import top.ccbase.campus.domain.currentWeekNo
 import top.ccbase.campus.domain.inWeek
 import top.ccbase.campus.domain.semesterSummary
 import top.ccbase.campus.domain.slotLabel
@@ -159,13 +161,21 @@ private fun ScheduleBody(
     var courses by remember { mutableStateOf<List<Course>>(emptyList()) }
     var week by remember { mutableIntStateOf(0) }
     var loaded by remember { mutableStateOf(false) }
+    // 今天在第几周（「本周」按钮的目标）。和 week 分开存：week 是用户翻到的那一周，
+    // 翻走后还要知道"家"在哪。
+    var thisWeek by remember { mutableIntStateOf(0) }
+    var semesterStart by remember { mutableStateOf("2026-08-31") }
+    var termWeeks by remember { mutableIntStateOf(20) }
 
     LaunchedEffect(Unit) {
         (ctx.applicationContext as? CampusApplication)?.seedJob?.join()
         slots = db.dao().slots().first()
         courses = db.dao().courses().first()
         val start = db.dao().metaGet("semester_start") ?: "2026-08-31"
+        semesterStart = start
+        termWeeks = db.dao().metaGet("term_weeks")?.toIntOrNull() ?: 20
         week = weekNo(start, LocalDate.now())
+        thisWeek = week
         loaded = true
     }
 
@@ -177,6 +187,12 @@ private fun ScheduleBody(
     }
 
     val rng = weeksWithClass(slots)
+    // 周次导航的范围：教务系统的下拉是**整学期 1..N**，不是"有课的周" ——
+    // 空的周也要能点开看（开学第一周、结课后那几周），而且要兜住"今天在范围外"。
+    // 种子/老数据的时段没有周次（week_from/week_to 全空）→ weeksWithClass 只有 1..1，
+    // 这时更必须以学期周数（meta term_weeks）为准，否则周次条只剩一格。
+    val navLast = maxOf(rng.last, termWeeks, thisWeek)
+    val navRange = 1..navLast
     val palette = listOf(C.violet, C.cyan, C.amber, C.green, C.magenta, C.red)
     val rows = timeRows(slots)
     val todayWd = LocalDate.now().dayOfWeek.value
@@ -198,12 +214,52 @@ private fun ScheduleBody(
                 )
             }
             Spacer(Modifier.height(16.dp))
+            // 周次导航（2026-12-01 用户要求「和学校官方教务系统一样」）：
+            // 左边「本周」一键跳回，右边「全部周次」摊开 1..N 的周次格，点哪周去哪周。
+            // 中间保留 ‹ 第 N 周 › —— 只翻一两周时它比摊开更快。
+            var allWeeks by remember { mutableStateOf(false) }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Arrow("‹") { if (week > rng.first) week-- }
+                WeekNavPill(
+                    label = "本周",
+                    on = week == thisWeek,
+                    modifier = Modifier.width(74.dp),
+                ) {
+                    // 现算一次：跨零点/跨周后再点，跳的仍是"今天那一周"，不是打开页面时的快照
+                    thisWeek = currentWeekNo(semesterStart, LocalDate.now(), navRange)
+                    week = thisWeek
+                    allWeeks = false
+                }
                 Spacer(Modifier.weight(1f))
-                Text("第 $week 周", color = C.txt, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, style = Digits)
+                Arrow("‹") { if (week > navRange.first) week-- }
+                Text(
+                    "第 $week 周",
+                    color = C.txt, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
+                    style = Digits, textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(min = 78.dp),
+                )
+                Arrow("›") { if (week < navRange.last) week++ }
                 Spacer(Modifier.weight(1f))
-                Arrow("›") { if (week < rng.last) week++ }
+                WeekNavPill(
+                    label = "全部周次",
+                    on = allWeeks,
+                    modifier = Modifier.width(74.dp),
+                ) { allWeeks = !allWeeks }
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = allWeeks,
+                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
+            ) {
+                WeekPicker(
+                    rng = navRange,
+                    week = week,
+                    thisWeek = thisWeek,
+                    onPick = { w ->
+                        week = w
+                        // 选完就收起（教务系统的下拉也是选完即关），不然要手动再点一次才看见表
+                        allWeeks = false
+                    },
+                )
             }
             Spacer(Modifier.height(14.dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
@@ -325,5 +381,140 @@ private fun Arrow(glyph: String, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Text(glyph, color = C.txt2, fontSize = 17.sp)
+    }
+}
+
+/**
+ * 周次导航上的胶囊（「本周」/「全部周次」）。
+ *
+ * `on` = 当前是否已处于该状态：本周选中时染紫、全部周次摊开时染青，
+ * 一眼能看出"我翻走了没有""面板是不是开着"。
+ */
+@Composable
+private fun WeekNavPill(
+    label: String,
+    on: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(11.dp)
+    val tint = if (label == "本周") C.violet else C.cyan
+    Box(
+        modifier
+            .height(32.dp)
+            .clip(shape)
+            .background(if (on) tint.copy(alpha = 0.18f) else C.card)
+            .border(1.dp, if (on) tint.copy(alpha = 0.60f) else C.line, shape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (on) tint else C.txt2,
+            fontSize = 11.5.sp,
+            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * 「全部周次」面板：1..N 的周次格，五列一行。
+ *
+ * 和教务系统那个下拉同构：当前查看的周填色，今天所在的周描紫边，
+ * 点任意一格直接跳过去（选完由调用方收起面板）。
+ */
+@Composable
+private fun WeekPicker(
+    rng: IntRange,
+    week: Int,
+    thisWeek: Int,
+    onPick: (Int) -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(C.card)
+            .border(1.dp, C.line, RoundedCornerShape(14.dp))
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("全部周次", color = C.txt2, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.weight(1f))
+            Text(
+                if (thisWeek in rng) "本周 = 第 $thisWeek 周" else "本学期共 ${rng.last - rng.first + 1} 周",
+                color = C.violet, fontSize = 10.sp,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        // 固定五列（不用 FlowRow：compose 版本里它还是实验 API，换列数会跳版式）
+        rng.toList().chunked(5).forEach { row ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                row.forEach { w ->
+                    WeekCell(
+                        week = w,
+                        selected = w == week,
+                        isThis = w == thisWeek,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onPick(w) },
+                    )
+                }
+                repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+    }
+}
+
+/** 单个周次格。 */
+@Composable
+private fun WeekCell(
+    week: Int,
+    selected: Boolean,
+    isThis: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(9.dp)
+    Box(
+        modifier
+            .height(34.dp)
+            .clip(shape)
+            .background(
+                when {
+                    selected -> C.cyan
+                    isThis -> C.violet.copy(alpha = 0.16f)
+                    else -> C.cardHi
+                },
+            )
+            .border(
+                1.dp,
+                when {
+                    selected -> C.cyan
+                    isThis -> C.violet.copy(alpha = 0.55f)
+                    else -> C.line
+                },
+                shape,
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "$week",
+            color = when {
+                selected -> C.bg
+                isThis -> C.violet
+                else -> C.txt
+            },
+            fontSize = 12.sp,
+            fontWeight = if (selected || isThis) FontWeight.SemiBold else FontWeight.Normal,
+            style = Digits,
+        )
     }
 }

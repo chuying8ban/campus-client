@@ -1,5 +1,6 @@
 package top.ccbase.campus.domain
 
+import java.time.LocalDate
 import java.time.LocalTime
 import top.ccbase.campus.data.local.Course
 import top.ccbase.campus.data.local.PeriodTableStore
@@ -122,12 +123,30 @@ fun slotLabel(s: Slot): String {
     return if (a == b) "$a 节" else "$a-$b 节"
 }
 
-/** 整学期有哪些周有课（用于"这一周是不是空的"判断与周次范围提示） */
+/**
+ * 整学期有哪些周有课（用于"这一周是不是空的"判断与周次范围提示）。
+ *
+ * 2026-12-01：范围要**把 `weeks` 精确集合算进去**。教务给的真实数据里有些时段
+ * 只有 `weeks`（`3,4,5,8`）而没有 week_from/week_to —— 只按区间取范围会得到
+ * "1..1"，周次条上就只剩一格，用户点不到第 4 周。区间路径保持原样
+ * （null 当 1，与老数据/内置种子一致）。
+ */
 fun weeksWithClass(slots: List<Slot>): IntRange {
-    val from = slots.map { it.week_from ?: 1 }.minOrNull() ?: 1
-    val to = slots.map { it.week_to ?: 1 }.maxOrNull() ?: 1
-    return from..to
+    val nums = slots.flatMap { s ->
+        weekSet(s.weeks)?.toList() ?: listOf(s.week_from ?: 1, s.week_to ?: 1)
+    }
+    if (nums.isEmpty()) return 1..1
+    return nums.min()..nums.max()
 }
+
+/**
+ * 「本周」按钮的目标周：按今天算出第几周，再**夹进课表实际有的周次区间**。
+ *
+ * 不夹的话，开学前点它跳到第 0 周、结课后跳到第 20+ 周 —— 那两页永远是空的，
+ * 用户会以为课表坏了。夹完之后按钮永远落在有内容的一页上。
+ */
+fun currentWeekNo(semesterStart: String, today: LocalDate, rng: IntRange): Int =
+    weekNo(semesterStart, today).coerceIn(rng.first, rng.last)
 
 /**
  * 「这一周上不上这个时段」——**全 App 唯一的判据**（今日页、周视图、列表、
