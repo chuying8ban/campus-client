@@ -161,6 +161,16 @@ class WeekLogicTest {
     }
 
     @Test
+    fun `全部周次标签把连续周压成区间`() {
+        assertEquals("3-5,8", weeksShort(slotOnlyWeeks("3,4,5,8")))
+        // 只有区间（老数据/教务直给）
+        assertEquals("3-19", weeksShort(Slot(id = 2, weekday = 1, p_start = 1, p_end = 2, week_from = 3, week_to = 19)))
+        assertEquals("7", weeksShort(Slot(id = 3, weekday = 1, p_start = 1, p_end = 2, week_from = 7, week_to = 7)))
+        // 什么都没写 = 全学期（不能显示成 1-1）
+        assertEquals("全学期", weeksShort(Slot(id = 4, weekday = 1, p_start = 1, p_end = 2)))
+    }
+
+    @Test
     fun `本周按钮的目标周被夹进课表实际周次`() {
         val start = "2026-08-31"      // 第 1 周周一
         val rng = 3..19

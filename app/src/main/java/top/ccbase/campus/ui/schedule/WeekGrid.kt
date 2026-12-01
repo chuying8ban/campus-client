@@ -34,6 +34,7 @@ import top.ccbase.campus.domain.spanUnits
 import top.ccbase.campus.domain.teacherOf
 import top.ccbase.campus.domain.unitRange
 import top.ccbase.campus.domain.unitTimeLabel
+import top.ccbase.campus.domain.weeksShort
 import top.ccbase.campus.ui.theme.C
 
 /**
@@ -50,11 +51,13 @@ import top.ccbase.campus.ui.theme.C
 fun WeekGrid(
     slots: List<Slot>,
     courses: List<Course>,
-    week: Int,
+    /** `null` = 全部周次（整学期所有时段一起画，和教务系统的总览同一种视图） */
+    week: Int?,
     todayWd: Int,
     onPickCourse: (Course) -> Unit,
 ) {
-    val shown = remember(slots, week) { slotsInWeek(slots, week) }
+    val all = week == null
+    val shown = remember(slots, week) { if (week == null) slots else slotsInWeek(slots, week) }
     val units = remember(slots) { unitRange(slots) }
     val days = remember(slots) { classDays(slots) }
     val palette = listOf(C.violet, C.cyan, C.amber, C.green, C.magenta, C.red)
@@ -156,6 +159,7 @@ fun WeekGrid(
                                 courses = courses,
                                 height = rowH * span,
                                 palette = palette,
+                                showWeeks = all,
                                 onPickCourse = onPickCourse,
                             )
                             u += span
@@ -174,6 +178,8 @@ private fun Block(
     courses: List<Course>,
     height: androidx.compose.ui.unit.Dp,
     palette: List<Color>,
+    /** 全部周次视图：同一格可能叠着"不同周次上的不同课"，必须把周次写在块里 */
+    showWeeks: Boolean,
     onPickCourse: (Course) -> Unit,
 ) {
     Box(
@@ -182,6 +188,10 @@ private fun Block(
             .height(height)
             .padding(1.dp)
     ) {
+        // 全部周次总览里同一格会叠 2~3 门课（不同周次/不同机房），每个块只有 30dp 上下：
+        // 一律用原来的字号会顶到下一块、把周次那行截掉。所以按"叠了几块"收紧字号与行数。
+        val tight = showWeeks && slots.size > 1
+        val ultraTight = showWeeks && slots.size >= 3
         Column(Modifier.fillMaxWidth()) {
             slots.forEach { s ->
                 val c = courses.firstOrNull { it.id == s.course_id }
@@ -198,15 +208,17 @@ private fun Block(
                 ) {
                     Column(Modifier.fillMaxWidth()) {
                         Text(
-                            nameOf(courses, s),
-                            fontSize = 9.5.sp,
-                            lineHeight = 11.sp,
+                            // 总览里格子窄（7 列 + 叠课）：优先用课程简称（教务数据自带 short，
+                            // 如「程序设计基础（B）」→「程序设计B」），全名留给单周视图
+                            nameOf(courses, s, short = tight),
+                            fontSize = if (tight) 8.5.sp else 9.5.sp,
+                            lineHeight = if (tight) 9.5.sp else 11.sp,
                             fontWeight = FontWeight.Medium,
                             color = C.txt,
-                            maxLines = 3,
+                            maxLines = if (ultraTight) 1 else if (tight) 2 else 3,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        s.room?.takeIf { it.isNotBlank() }?.let {
+                        if (!tight) s.room?.takeIf { it.isNotBlank() }?.let {
                             Text(
                                 it,
                                 fontSize = 8.sp,
@@ -216,16 +228,28 @@ private fun Block(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        teacherOf(courses, s)?.let {
+                        if (showWeeks) {
+                            // 总览里"这门课哪几周上"比教师名重要（教师名在详情里）
                             Text(
-                                it,
-                                fontSize = 8.sp,
-                                lineHeight = 9.5.sp,
-                                color = C.txt3,
+                                weeksShort(s),
+                                fontSize = if (tight) 7.5.sp else 8.sp,
+                                lineHeight = if (tight) 9.sp else 9.5.sp,
+                                color = C.violet,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Start,
                             )
+                        } else {
+                            teacherOf(courses, s)?.let {
+                                Text(
+                                    it,
+                                    fontSize = 8.sp,
+                                    lineHeight = 9.5.sp,
+                                    color = C.txt3,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Start,
+                                )
+                            }
                         }
                     }
                 }

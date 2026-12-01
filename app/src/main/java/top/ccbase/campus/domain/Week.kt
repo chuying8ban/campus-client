@@ -140,6 +140,38 @@ fun weeksWithClass(slots: List<Slot>): IntRange {
 }
 
 /**
+ * 「全部周次」视图里那块课角上的周次标签：`3-19` / `3-5,8` / `全学期`。
+ *
+ * 为什么不复用 [weeksLabel]：那个是详情页的完整句（`3-5、8、10、11 周`），
+ * 课表格子只有 46dp 宽，完整句会被截成"3-5、8…"，等于没信息。
+ */
+fun weeksShort(slot: Slot): String {
+    val set = weekSet(slot.weeks)
+    if (set != null) {
+        val sorted = set.sorted()
+        val parts = mutableListOf<String>()
+        var start = sorted.first()
+        var prev = start
+        for (w in sorted.drop(1)) {
+            if (w == prev + 1) { prev = w; continue }
+            parts += if (start == prev) "$start" else "$start-$prev"
+            start = w; prev = w
+        }
+        parts += if (start == prev) "$start" else "$start-$prev"
+        return parts.joinToString(",")
+    }
+    val a = slot.week_from
+    val b = slot.week_to
+    return when {
+        a == null && b == null -> "全学期"
+        a == null -> "1-$b"
+        b == null -> "$a-"
+        a == b -> "$a"
+        else -> "$a-$b"
+    }
+}
+
+/**
  * 「本周」按钮的目标周：按今天算出第几周，再**夹进课表实际有的周次区间**。
  *
  * 不夹的话，开学前点它跳到第 0 周、结课后跳到第 20+ 周 —— 那两页永远是空的，

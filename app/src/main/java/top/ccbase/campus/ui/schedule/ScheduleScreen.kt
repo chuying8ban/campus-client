@@ -34,6 +34,7 @@ import top.ccbase.campus.domain.semesterSummary
 import top.ccbase.campus.domain.slotLabel
 import top.ccbase.campus.domain.timeRows
 import top.ccbase.campus.domain.weekNo
+import top.ccbase.campus.domain.weeksShort
 import top.ccbase.campus.domain.weeksWithClass
 import top.ccbase.campus.ui.theme.C
 import top.ccbase.campus.ui.theme.Digits
@@ -166,6 +167,10 @@ private fun ScheduleBody(
     var thisWeek by remember { mutableIntStateOf(0) }
     var semesterStart by remember { mutableStateOf("2026-08-31") }
     var termWeeks by remember { mutableIntStateOf(20) }
+    // 「全部周次」总览（整学期所有时段一起画）与周次格面板，状态提到这一层：
+    // 表体（列表视图 / 周视图）也要读它
+    var allWeeks by remember { mutableStateOf(false) }
+    var pickerOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         (ctx.applicationContext as? CampusApplication)?.seedJob?.join()
@@ -214,39 +219,58 @@ private fun ScheduleBody(
                 )
             }
             Spacer(Modifier.height(16.dp))
-            // 周次导航（2026-12-01 用户要求「和学校官方教务系统一样」）：
-            // 左边「本周」一键跳回，右边「全部周次」摊开 1..N 的周次格，点哪周去哪周。
-            // 中间保留 ‹ 第 N 周 › —— 只翻一两周时它比摊开更快。
-            var allWeeks by remember { mutableStateOf(false) }
+            // 周次导航（2026-12-01 用户口径：**和学校教务系统一样**）
+            //   · 「全部周次」= 总览：整学期所有时段一次性铺开（每块课标出它上哪几周），
+            //     不是"选一周"的下拉 —— 用户原话：「开了全部周次之后，所有课都显示出来」。
+            //   · 「本周」= 一键回到今天这一周的单周视图。
+            //   · 单周视图里中间是 ‹ 第 N 周 ›；点标题还能摊开周次格，直接跳到某一周。
             Row(verticalAlignment = Alignment.CenterVertically) {
                 WeekNavPill(
                     label = "本周",
-                    on = week == thisWeek,
+                    on = !allWeeks && week == thisWeek,
                     modifier = Modifier.width(74.dp),
                 ) {
                     // 现算一次：跨零点/跨周后再点，跳的仍是"今天那一周"，不是打开页面时的快照
                     thisWeek = currentWeekNo(semesterStart, LocalDate.now(), navRange)
                     week = thisWeek
                     allWeeks = false
+                    pickerOpen = false
                 }
                 Spacer(Modifier.weight(1f))
-                Arrow("‹") { if (week > navRange.first) week-- }
-                Text(
-                    "第 $week 周",
-                    color = C.txt, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
-                    style = Digits, textAlign = TextAlign.Center,
-                    modifier = Modifier.widthIn(min = 78.dp),
-                )
-                Arrow("›") { if (week < navRange.last) week++ }
+                if (allWeeks) {
+                    // 别再写一次"全部周次"：右边那颗胶囊已经是这个意思了，
+                    // 中间这行改成"这是整学期总览"的说明，读起来不重复
+                    Text(
+                        "全学期总览",
+                        color = C.txt2, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.widthIn(min = 78.dp),
+                    )
+                } else {
+                    Arrow("‹") { if (week > navRange.first) week-- }
+                    Text(
+                        "第 $week 周",
+                        color = C.txt, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
+                        style = Digits, textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .widthIn(min = 78.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .clickable { pickerOpen = !pickerOpen },
+                    )
+                    Arrow("›") { if (week < navRange.last) week++ }
+                }
                 Spacer(Modifier.weight(1f))
                 WeekNavPill(
                     label = "全部周次",
                     on = allWeeks,
                     modifier = Modifier.width(74.dp),
-                ) { allWeeks = !allWeeks }
+                ) {
+                    allWeeks = !allWeeks
+                    if (allWeeks) pickerOpen = false
+                }
             }
             androidx.compose.animation.AnimatedVisibility(
-                visible = allWeeks,
+                visible = pickerOpen && !allWeeks,
                 enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
                 exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
             ) {
@@ -257,7 +281,7 @@ private fun ScheduleBody(
                     onPick = { w ->
                         week = w
                         // 选完就收起（教务系统的下拉也是选完即关），不然要手动再点一次才看见表
-                        allWeeks = false
+                        pickerOpen = false
                     },
                 )
             }
@@ -310,7 +334,7 @@ private fun ScheduleBody(
             if (listMode) {
                 (1..7).forEach { wd ->
                     val day = slots
-                        .filter { it.weekday == wd && it.inWeek(week) }
+                        .filter { it.weekday == wd && (allWeeks || it.inWeek(week)) }
                         .sortedBy { it.p_start ?: 0 }
                     // 没课的那天也要留着（用户："不要把那一天删了"），只把内容降级成一行说明
                     run {
@@ -338,7 +362,8 @@ private fun ScheduleBody(
                                 Column(Modifier.weight(1f)) {
                                     Text(c?.name ?: "?", color = C.txt, fontSize = 12.5.sp)
                                     val sub = listOfNotNull(
-                                        c?.teacher?.takeIf { it.isNotBlank() },
+                                        // 总览里"哪几周上"比教师名有用（同一格会叠着不同周次的课）
+                                        if (allWeeks) weeksShort(s) else c?.teacher?.takeIf { it.isNotBlank() },
                                         s.room,
                                     ).joinToString(" · ")
                                     if (sub.isNotBlank()) {
@@ -361,7 +386,8 @@ private fun ScheduleBody(
                 WeekGrid(
                     slots = slots,
                     courses = courses,
-                    week = week,
+                    // null = 全部周次总览
+                    week = if (allWeeks) null else week,
                     todayWd = todayWd,
                     onPickCourse = onPickCourse,
                 )

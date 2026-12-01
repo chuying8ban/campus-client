@@ -56,8 +56,12 @@ fun unitTimeLabel(unit: Int): String {
 }
 
 /** 课程名（取全名，窄格靠换行/省略号，不在这里截字） */
-fun nameOf(courses: List<Course>, s: Slot): String =
-    courses.firstOrNull { it.id == s.course_id }?.name ?: "?"
+fun nameOf(courses: List<Course>, s: Slot, short: Boolean = false): String {
+    val c = courses.firstOrNull { it.id == s.course_id } ?: return "?"
+    // short=true 时优先课程简称（教务数据里带，如「程序设计基础（B）」→「程序设计B」）；
+    // 没填简称就退回全名。全周次总览的格子只有 46dp 宽，全名会被截成"程序设计基础…"
+    return if (short) c.short?.takeIf { it.isNotBlank() } ?: c.name else c.name
+}
 
 /** 教师名（可能为空） */
 fun teacherOf(courses: List<Course>, s: Slot): String? =
