@@ -225,11 +225,25 @@ object CredentialVault {
               var f = document.getElementById('fm1');
               if (f) f.submit();
             }
+            // 点了「企业微信」：页面脚本会写 loginWay=CORP_WECHAT，之后整页的 ready 回调
+            // 都在 init()→WwLogin() 抛异常（企微 SDK 被混合内容挡了），登录按钮从此点不动。
+            // 看见这个 cookie 就清回账号登录并重载一次（最多两次，绝不循环）。
+            function dropWechatTab(){
+              try{
+                if (document.cookie.indexOf('loginWay=CORP_WECHAT') < 0) return false;
+                document.cookie = 'loginWay=username; path=/';
+                var n = parseInt(window.sessionStorage.getItem('campusLoginWayGuard') || '0', 10) + 1;
+                window.sessionStorage.setItem('campusLoginWayGuard', String(n));
+                if (n <= 2) location.reload();
+                return true;
+              }catch(e){ return false; }
+            }
             // 10 分钟封顶：够人慢吞吞输验证码，也不至于在页面上挂一个永不退出的定时器
             var ticks = 0;
             var t = setInterval(function(){
               ticks++;
               if (fired || ticks > 1500) { clearInterval(t); return; }
+              if (dropWechatTab()) return;
               go();
             }, 400);
             return 'watching';
@@ -256,6 +270,58 @@ object CredentialVault {
               '.footer p{color:#8a8a8a!important;opacity:1!important;line-height:1.6!important;height:auto!important;}' +
               'body{padding-bottom:12px!important;}';
             (document.head || document.documentElement).appendChild(s);
+            return 'ok';
+          }catch(e){ return 'err:' + e.message; }
+        })()
+    """.trimIndent()
+
+    /**
+     * 自动填写验证码：用原生 setter 写 `#captcha` 再派发 input/change。
+     *
+     * 只填框、不提交 —— 提交仍然交给 [ssoCaptchaAutoSubmitJs] 的轮询点击
+     * （页面自己的点击处理器里有 RSA 加密与 `_eventId`，绕过去必然登录失败）。
+     */
+    fun ssoCaptchaFillJs(code: String): String {
+        val safe = code.filter { it.isLetterOrDigit() }.take(8)
+        return """
+        (function(){
+          try{
+            var c = document.getElementById('captcha');
+            if (!c) return 'nocaptcha';
+            var set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;
+            set.call(c, '$safe');
+            c.dispatchEvent(new Event('input',{bubbles:true}));
+            c.dispatchEvent(new Event('change',{bubbles:true}));
+            return 'filled';
+          }catch(e){ return 'err:' + e.message; }
+        })()
+        """.trimIndent()
+    }
+
+    /**
+     * 清掉被「企业微信」标签写坏的登录方式 cookie。
+     *
+     * 点一次企业微信，页面脚本会写 `loginWay=CORP_WECHAT`，之后每次加载都在
+     * `changeLoginWay → init() → WwLogin()` 抛异常（企微 SDK 是 http 外部脚本，
+     * 这里被混合内容策略挡了），把后面绑定登录按钮/回车/验证码回填的整段 ready
+     * 回调一起掐掉 —— 表现是「登录页能看能填，点登录没反应」。清回账号登录并
+     * 重载一次即可复原；用 sessionStorage 打底，绝不反复刷新。
+     */
+    fun ssoLoginWayResetJs(): String = """
+        (function(){
+          try{
+            if (/(^|;\s*)loginWay=CORP_WECHAT/i.test(document.cookie)) {
+              document.cookie = 'loginWay=username; path=/';
+              if (!window.sessionStorage.getItem('campusLoginWayReset')) {
+                window.sessionStorage.setItem('campusLoginWayReset','1');
+                location.reload();
+                return 'reloading';
+              }
+              return 'reset';
+            }
+            if (window.sessionStorage.getItem('campusLoginWayReset')) {
+              window.sessionStorage.removeItem('campusLoginWayReset');
+            }
             return 'ok';
           }catch(e){ return 'err:' + e.message; }
         })()

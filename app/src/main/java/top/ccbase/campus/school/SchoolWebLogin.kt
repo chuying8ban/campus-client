@@ -333,7 +333,9 @@ fun SchoolWebLogin(
     }
 
     fun fail(text: String) {
-        webView?.let { SchoolCookie.clearAll(it,profile) }
+        // 不再在这里清 cookie（2026-12-25）：一次加载失败不等于登录失效，清一次会把
+        // 30 天的 CAS 票据和教务会话一起扫掉，用户又得从头输密码+验证码。
+        // 会话清理照旧交给离开这一页时的 onDispose / 导入成功那条路径。
         onWebError(text)
     }
 
@@ -633,6 +635,99 @@ fun SchoolWebLogin(
     }
 }
 
+/**
+ * 统一身份认证登录页的**验证码自动填写**（2026-12-25 用户要的）。
+ *
+ *   同源 canvas 把 `<img id="captcha_img">` 画出来 → PNG 的 dataURL
+ *   → POST /api/v2/school/captcha-ocr（服务器 ddddocr）
+ *   → 用原生 setter 回填 `#captcha`
+ *
+ * 提交不用这里管：页面里已有的 `ssoCaptchaAutoSubmitJs` 轮询看到验证码满 4 位、
+ * 账号密码都不为空，会替用户按一次登录。
+ *
+ * 为什么最多只填 2 次：OCR 偶尔认错，重出一张再认一次就够（单次 ~90% → 两遍 99%）；
+ * 再错多半是密码不对，不能让 App 反复替人试密码（会被学校锁号）。
+ */
+internal class SchoolCaptchaAutoFill(
+    private val view: WebView,
+    private val api: top.ccbase.campus.net.CampusApi = top.ccbase.campus.net.CampusApi(),
+    private val onDiagnostic: (String) -> Unit = {},
+) {
+    private var busy = false
+    private var submits = 0
+    private var reads = 0
+
+    fun onPageStarted() {
+        busy = false
+        reads = 0
+    }
+
+    fun onCasLoginPage() {
+        if (busy || submits >= MAX_SUBMITS || !onCas()) return
+        busy = true
+        readAndFill(0)
+    }
+
+    private fun onCas(): Boolean = runCatching { java.net.URI(view.url.orEmpty()).host }.getOrNull()
+        ?.equals("cas.cupk.edu.cn", ignoreCase = true) == true
+
+    private fun readAndFill(attempt: Int) {
+        if (submits >= MAX_SUBMITS || !onCas()) { busy = false; return }
+        view.evaluateJavascript(EXTRACT_CAPTCHA_JS) { raw ->
+            val data = decodeValue(raw)
+            when {
+                data.startsWith("data:image") -> sendToOcr(data)
+                attempt < 6 -> view.postDelayed({ readAndFill(attempt + 1) }, 600L)
+                else -> { busy = false; onDiagnostic("验证码图片没取到") }
+            }
+        }
+    }
+
+    private fun sendToOcr(dataUrl: String) {
+        Thread {
+            val r = runCatching {
+                kotlinx.coroutines.runBlocking { api.captchaOcr(dataUrl) }
+            }.getOrNull()
+            view.post {
+                val text = (r as? top.ccbase.campus.net.ApiResult.Ok)?.value.orEmpty()
+                val code = text.filter { it.isLetterOrDigit() }
+                if (code.length == 4) {
+                    submits += 1
+                    view.evaluateJavascript(CredentialVault.ssoCaptchaFillJs(code)) { res ->
+                        if (res?.contains("filled") == true) onDiagnostic("已自动填写验证码（第 ${submits} 次）")
+                        else busy = false
+                    }
+                } else if (reads < 3) {
+                    // 认不准 / 不够 4 位：点一下验证码图换一张（用页面自带的 refreshCaptcha）
+                    reads += 1
+                    view.evaluateJavascript(
+                        "(function(){var i=document.getElementById('captcha_img');if(i)i.click();return 'ok';})()"
+                    ) { }
+                    view.postDelayed({ readAndFill(0) }, 1100L)
+                } else {
+                    busy = false
+                    onDiagnostic("验证码识别失败，留给用户手填")
+                }
+            }
+        }.start()
+    }
+
+    private companion object {
+        const val MAX_SUBMITS = 2
+        val EXTRACT_CAPTCHA_JS = """(function(){
+          try{
+            var im = document.getElementById('captcha_img');
+            if (!im) return 'noimg';
+            if (!im.complete || !im.naturalWidth) return 'notready';
+            var c = document.createElement('canvas');
+            c.width = im.naturalWidth; c.height = im.naturalHeight;
+            c.getContext('2d').drawImage(im, 0, 0);
+            return c.toDataURL('image/png');
+          }catch(e){ return 'err'; }
+        })()""".trimIndent()
+    }
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 private fun configureSecureWebView(
     wv: WebView,
@@ -667,29 +762,31 @@ private fun configureSecureWebView(
     if (!SchoolSession.remembered(wv.context,profile)) SchoolCookie.clear(profile.host)
 
     var jumpedToTable = false
+    // 验证码自动填写（OCR）的状态就挂在这次登录上；换页（登录失败重来）时由 onPageStarted 复位。
+    val captchaFiller = SchoolCaptchaAutoFill(wv, onDiagnostic = onDiagnostic)
     wv.webViewClient = object : WebViewClient() {
+        /**
+         * 不再做白名单拦截（2026-12-25 用户拍板「不要阻止了」）。
+         *
+         * 以前只要跳到 eams / cas 以外的域名立刻就报「阻止打开非官方教务地址」并把整趟
+         * 登录清掉 —— 学校那边一换跳转（融合门户 portal.cupk.edu.cn、企微扫码…）就整条路
+         * 断死。现在 http(s) 一律放行；非 http(s)（intent://、tel: 之类）交给系统处理。
+         */
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            if (!profile.allows(request.url.toString())) {
-                onError("阻止打开非官方教务地址")
-                return true
+            val scheme = request.url?.scheme?.lowercase()
+            if (scheme == "http" || scheme == "https") return false
+            runCatching {
+                view.context.startActivity(
+                    android.content.Intent(android.content.Intent.ACTION_VIEW, request.url)
+                )
             }
-            return false
+            return true
         }
 
-        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-            if (!profile.allows(request.url.toString())) {
-                if (request.isForMainFrame) onError("阻止加载非官方教务地址")
-                return WebResourceResponse("text/plain", "utf-8", null)
-            }
-            return null
-        }
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = null
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-            if (!profile.allows(url)) {
-                view.stopLoading()
-                onError("阻止加载非官方教务地址")
-                return
-            }
+            captchaFiller.onPageStarted()
             // 老教务登录页 = 用户说的"老的教务系统"：不改道的话，用户永远看不到融合门户。
             // 只在主框架上改道（子资源里的同名路径不管），由调用方决定改道次数。
             if (SchoolEntry.isOldLoginPage(url)) onLegacyLoginPage(url)
@@ -735,6 +832,10 @@ private fun configureSecureWebView(
                 // 于是人还卡在登录表单上、底部却亮着「重新读取课表」（用户截图就是这样），
                 // 等于告诉他"你已经登录了，点这个"，点了必然失败。
                 onPortalLoginPage()
+                // 被「企业微信」写坏的登录方式 cookie：清掉并重载一次（否则登录按钮没反应）。
+                view.evaluateJavascript(CredentialVault.ssoLoginWayResetJs()) { }
+                // 验证码：截同源图片 → 服务器 OCR → 自动回填（填够 4 位后下面的轮询会自动按登录）。
+                view.postDelayed({ captchaFiller.onCasLoginPage() }, 700L)
                 // 页脚 fixed 在小屏上压住「登录」按钮（用户截图那条黑带），把页脚放回正常流。
                 val fixCss = CredentialVault.ssoLayoutFixJs()
                 listOf(120L, 900L, 3000L).forEach { at ->
@@ -818,8 +919,12 @@ private fun configureSecureWebView(
             request: WebResourceRequest,
             error: android.webkit.WebResourceError,
         ) {
-            if (request.isForMainFrame) onError("教务页面加载失败（${error.errorCode}）")
-            else view.post { onDiagnostic("资源加载失败 ${error.errorCode} · ${request.url.lastPathSegment.orEmpty().take(48)}") }
+            if (request.isForMainFrame) {
+                // -1（ERROR_UNKNOWN）基本都是「加载被取消」：返回键打在 POST 结果页、
+                // 页面自己又跳走之类，页面其实还在。以前一律当致命错误 → 清会话踢回导入页。
+                if (error.errorCode == -1) view.post { onDiagnostic("页面加载被取消（-1）") }
+                else onError("教务页面加载失败（${error.errorCode}）")
+            } else view.post { onDiagnostic("资源加载失败 ${error.errorCode} · ${request.url.lastPathSegment.orEmpty().take(48)}") }
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {

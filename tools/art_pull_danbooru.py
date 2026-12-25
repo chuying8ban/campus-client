@@ -11,7 +11,7 @@
 清单里记下 `page`（作品页地址）与作者，用户可以点回原作出处。要商用必须逐张谈授权。
 
 用法：
-  export HTTPS_PROXY=http://127.0.0.1:7892
+  export HTTPS_PROXY=http://127.0.0.1:7891
   python3 tools/art_pull_danbooru.py --out /tmp/art_sb --portrait 500 --landscape 500
 """
 import argparse

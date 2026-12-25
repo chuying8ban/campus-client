@@ -18,7 +18,7 @@ set -euo pipefail
 REPO="${STUDY_GH_REPO:-chuying8ban/campus-client}"
 GH="${GH_BIN:-$HOME/.local/bin/gh}"
 # GitHub 直连不通（技能 github-access-china）；只给 github 走代理，本机直连。
-export HTTPS_PROXY="${HTTPS_PROXY:-http://127.0.0.1:7892}"
+export HTTPS_PROXY="${HTTPS_PROXY:-http://127.0.0.1:7891}"
 export NO_PROXY="${NO_PROXY:-127.0.0.1,localhost,::1}"
 APK_BASE_DL="${STUDY_APK_BASE:-https://dl.ccbase.top/updates}"
 APK_BASE_PROD="https://study.ccbase.top/updates"

@@ -409,6 +409,25 @@ class CampusApi(
     }
 
     /**
+     * 登录页图形验证码识别（服务器 OCR，ddddocr）。
+     *
+     * 入参是页面 `canvas.toDataURL()` 出来的 `data:image/png;base64,…`，回 4 位字符。
+     * 不带令牌、不带学号——传出去的只有那一张验证码图。
+     */
+    suspend fun captchaOcr(imageDataUrl: String): ApiResult<String> {
+        val payload = JsonObject(mapOf("image" to JsonPrimitive(imageDataUrl))).toString()
+        return when (val r = call("POST", "/api/v2/school/captcha-ocr", payload = payload, readMs = 8_000)) {
+            is ApiResult.Ok -> {
+                val text = runCatching {
+                    (json.parseToJsonElement(r.value) as? JsonObject)?.get("text") as? JsonPrimitive
+                }.getOrNull()?.content.orEmpty()
+                ApiResult.Ok(text)
+            }
+            is ApiResult.Err -> r
+        }
+    }
+
+    /**
      * 旧学号+密码登录已退役（credential-free migration）。
      *
      * 官方学校登录只发生在客户端官方 HTTPS WebView；本方法**不发任何网络请求**，

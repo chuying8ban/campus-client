@@ -90,6 +90,12 @@ fun SchoolImportFlow(
     var busy by remember { mutableStateOf(false) }
     var cloudMessage by remember { mutableStateOf<String?>(null) }
     var cloudSynced by remember { mutableStateOf(false) }
+    // 2026-12-20 用户报：云端账号过期 → 同步失败 → 点「完成」退不回去。
+    // 试过一次并失败后，「完成」必须真的收尾（如实提示没同步），不能把人锁在这一页。
+    var cloudFailed by remember { mutableStateOf(false) }
+    // 原云端账号（随机访客，约 30 天）已过期 → 服务端/本机都明确拒绝复用。
+    // 这时要给一条可执行的出路：确认后新建访客身份，而不是让同步永远失败。
+    var askNewIdentity by remember { mutableStateOf(false) }
     // 2026-10-21 用户口径：课表导好了但没同步云端就点「完成」时，要先问一句。
     var askCloudOnDone by remember { mutableStateOf(false) }
     /** 用户在确认框里选了「同步到云端」→ 同步成功后再真正收尾（否则他会以为没导完）。 */
@@ -113,7 +119,11 @@ fun SchoolImportFlow(
     var forgetNotice by remember { mutableStateOf(false) }
 
 
-    androidx.activity.compose.BackHandler { if (!busy) onCancel() }
+    androidx.activity.compose.BackHandler {
+        // 课表已经写进本机（Summary）后，返回键随时能走：这时即使正在上传，
+        // 被打断的也只是"同步"，不该让人等最长一分钟的网络超时才能离开。
+        if (stage == Stage.Summary || !busy) onCancel()
+    }
 
     fun handleRaw(raw: String) {
         scope.launch {
@@ -172,24 +182,46 @@ fun SchoolImportFlow(
         }
     }
 
-    fun consentCloud() {
+    /** 真正收尾。同步失败过就如实说一句，绝不能让人以为已同步、也不能把人锁在这一页。 */
+    fun finishImport() {
+        if (cloudFailed && !cloudSynced) {
+            android.widget.Toast.makeText(
+                ctx, "课表已保存在本机；云端没有同步", android.widget.Toast.LENGTH_LONG,
+            ).show()
+        }
+        onDone()
+    }
+
+    fun consentCloud(newIdentity: Boolean = false) {
         if (busy || cloudSynced || cleanedActivities.isBlank()) return
         busy = true
         cloudMessage = null
+        cloudFailed = false
         scope.launch {
-            val r = withContext(Dispatchers.IO) { SchoolCloudSync.uploadConsented(ctx, db, api, cleanedActivities) }
+            val r = withContext(Dispatchers.IO) {
+                SchoolCloudSync.uploadConsented(ctx, db, api, cleanedActivities, newIdentity)
+            }
             cloudSynced = r is ApiResult.Ok
             cloudMessage = when (r) {
                 is ApiResult.Ok -> r.value
                 is ApiResult.Err -> "云端同步没完成：${r.message}"
             }
             busy = false
-            if (cloudSynced && finishAfterSync) {
-                finishAfterSync = false
-                onDone()
-            } else if (!cloudSynced) {
-                // 没成就不替用户收尾：留在这一页，他还能再看一眼说明或重试
-                finishAfterSync = false
+            when {
+                cloudSynced -> {
+                    cloudFailed = false
+                    if (finishAfterSync) {
+                        finishAfterSync = false
+                        onDone()
+                    }
+                }
+                // 原云端账号过期（访客号约 30 天）：本机与服务端都不会复用旧身份，
+                // 只报错就等于永久卡死 —— 给一条确认后新建身份的出路。
+                (r as? ApiResult.Err)?.code == 401 -> {
+                    cloudFailed = true
+                    askNewIdentity = true
+                }
+                else -> cloudFailed = true
             }
         }
     }
@@ -409,7 +441,10 @@ fun SchoolImportFlow(
             Spacer(Modifier.height(20.dp))
             Box(
                 Modifier.fillMaxWidth().background(C.violet, RoundedCornerShape(10.dp))
-                    .clickable { if (cloudSynced) onDone() else askCloudOnDone = true }
+                    // 已经试过同步、失败了 → 「完成」就是真的完成（退出前如实提示没同步）。
+                    // 2026-12-20 用户报的「点完成没有自动退回去」就是这个分支：以前失败后只重置
+                    // finishAfterSync，人永远停在这一页。
+                    .clickable { if (cloudSynced || cloudFailed) finishImport() else askCloudOnDone = true }
                     .padding(vertical = 14.dp),
                 contentAlignment = Alignment.Center,
             ) { Text("完成", color = MaterialTheme.colorScheme.onPrimary, fontSize = 14.sp) }
@@ -449,8 +484,12 @@ fun SchoolImportFlow(
         onCancel = { askCloudOnDone = false },
     )
     if (showCloudTerms) CloudConsentDialog(
-        onCancel = { showCloudTerms = false },
+        onCancel = { showCloudTerms = false; if (finishAfterSync) finishAfterSync = false },
         onAgree = { showCloudTerms = false; consentCloud() },
+    )
+    if (askNewIdentity) NewCloudIdentityDialog(
+        onNewIdentity = { askNewIdentity = false; consentCloud(newIdentity = true) },
+        onLocalOnly = { askNewIdentity = false; finishAfterSync = false },
     )
 }
 
@@ -485,6 +524,32 @@ internal fun FinishAskCloudDialog(
     )
 }
 
+/**
+ * 「原云端账号已过期」的出路。
+ *
+ * 随机访客账号约 30 天过期，过期后本机与服务端都不复用旧身份 —— 旧版只报一句错就算了，
+ * 结果同步永远失败、云端入口全被卡住。这里把代价说清再让用户自己决定：
+ * 新建的是**另一个身份**，原账号的数据找不回来，卸载后也找不回。
+ */
+@Composable
+internal fun NewCloudIdentityDialog(onNewIdentity: () -> Unit, onLocalOnly: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onLocalOnly,
+        title = { Text("云端账号已过期") },
+        text = {
+            Text(
+                "本机原来的云端账号（随机访客账号，约 30 天过期）已经失效，服务器上找不回来了。\n" +
+                    "可以新建一个随机访客账号重新同步：那是一个新身份，不是原来那个账号，" +
+                    "云端已有的旧数据不会并过来，卸载或重装后也无法找回。\n" +
+                    "也可以只在本机使用，不同步。",
+                fontSize = 13.sp, lineHeight = 20.sp,
+            )
+        },
+        confirmButton = { TextButton(onClick = onNewIdentity) { Text("新建访客账号并同步") } },
+        dismissButton = { TextButton(onClick = onLocalOnly) { Text("只在本机，不同步") } },
+    )
+}
+
 @Composable
 internal fun CloudConsentDialog(onCancel: () -> Unit, onAgree: () -> Unit) {
     AlertDialog(
@@ -511,8 +576,9 @@ object SchoolCloudSync {
         db: CampusDb,
         api: CampusApi,
         activitiesJson: String,
+        newIdentity: Boolean = false,
     ): ApiResult<String> {
-        val consent = obtainToken(ctx, api)
+        val consent = obtainToken(ctx, api, newIdentity)
         if (consent is ApiResult.Err) return consent
         val ok = (consent as ApiResult.Ok).value
 
@@ -542,12 +608,18 @@ object SchoolCloudSync {
         }
     }
 
-    private suspend fun obtainToken(ctx: Context, api: CampusApi): ApiResult<Consent> {
-        val existing = withContext(Dispatchers.IO) { TokenStore.token(ctx) }
-        if (!existing.isNullOrBlank()) {
-            if (TokenStore.expired(ctx)) return ApiResult.Err(401,
-                "原云端账号已过期，课表仍保存在本机；本次没有上传，也不会自动创建新账号。")
-            return ApiResult.Ok(Consent(existing, false, ""))
+    private suspend fun obtainToken(ctx: Context, api: CampusApi, newIdentity: Boolean): ApiResult<Consent> {
+        if (newIdentity) {
+            // 用户已在「云端账号已过期」弹窗里明确同意：丢弃旧身份，新建一个随机访客账号。
+            // 这是唯一允许覆盖旧令牌的入口 —— 其它任何路径都不许悄悄换身份证。
+            withContext(Dispatchers.IO) { TokenStore.clear(ctx) }
+        } else {
+            val existing = withContext(Dispatchers.IO) { TokenStore.token(ctx) }
+            if (!existing.isNullOrBlank()) {
+                if (TokenStore.expired(ctx)) return ApiResult.Err(401,
+                    "原云端账号已过期，课表仍保存在本机；本次没有上传，也不会自动创建新账号。")
+                return ApiResult.Ok(Consent(existing, false, ""))
+            }
         }
         return when (val g = api.guest()) {
             is ApiResult.Err -> g

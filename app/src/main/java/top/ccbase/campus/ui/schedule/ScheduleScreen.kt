@@ -183,6 +183,13 @@ private fun ScheduleBody(
         thisWeek = week
         loaded = true
     }
+    // 进页面读一次是不够的：导入页是**盖在上面**的覆盖层，底下的课表页不会重新组合 ——
+    // 导完点「完成」退回来看到的还是旧课表（要切走再切回才刷新）。
+    // 这里改成跟着 Room 的 Flow 走：导入、云端回读、手动编辑后页面自己换。
+    val slotFlow = remember { db.dao().slots() }
+    LaunchedEffect(slotFlow) { slotFlow.collect { slots = it } }
+    val courseFlow = remember { db.dao().courses() }
+    LaunchedEffect(courseFlow) { courseFlow.collect { courses = it } }
 
     if (!loaded) {
         Box(Modifier.fillMaxSize().padding(22.dp)) {

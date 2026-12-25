@@ -196,6 +196,31 @@ class CrawlScreenUploadTest {
         assertEquals("expired-old", TokenStore.token(app()))
     }
 
+    /**
+     * 2026-12-20：公告的「云端账号已过期」必须有出路，但**换身份只能由用户明确点同意**。
+     * 不同意 → 一个请求都不发、旧令牌原样保留；同意 → 才清旧身份、新建访客并上传。
+     */
+    @Test
+    fun `云端账号过期_明确同意新建访客才换身份_不偷偷换号`() = runBlocking {
+        TokenStore.save(
+            app(), "expired-old", "2000-01-01T00:00:00",
+            ApiUser(uid = 1, student_id = "dummy", name = "测试"),
+        )
+        val seen = Seen()
+        val api = CampusApi(base = "https://example.invalid", transport = server(seen, 200))
+
+        val refused = SchoolCloudSync.uploadConsented(app(), db, api, activities)
+        assertTrue("没同意之前不许换身份：$refused", refused is ApiResult.Err)
+        assertTrue("没同意之前一个请求都不发：${seen.rows}", seen.rows.isEmpty())
+        assertEquals("旧令牌必须原样保留", "expired-old", TokenStore.token(app()))
+
+        val fresh = SchoolCloudSync.uploadConsented(app(), db, api, activities, newIdentity = true)
+        assertTrue("明确同意后应当走通新访客通道：$fresh", fresh is ApiResult.Ok)
+        assertTrue("要真的建新访客", seen.rows.any { it == "POST /api/v2/guest" })
+        assertEquals("上传要用新令牌", "Bearer g1", seen.uploadAuth)
+        assertEquals("新访客令牌要落盘，旧身份作废", "g1", TokenStore.token(app()))
+    }
+
     @Test
     fun `上传出去的只有清洗后的课表_不带密码cookie`() = runBlocking {
         val seen = Seen()

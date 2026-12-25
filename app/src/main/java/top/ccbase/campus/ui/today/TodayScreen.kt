@@ -106,6 +106,11 @@ fun TodayScreen(
         view = loadToday(db)
     }
 
+    // 课表一变就重读：导入页是盖在上面的覆盖层，底下的今日页不会重新组合，
+    // 光靠整分节拍最长要等 60 秒才换成新课表。
+    val slotFlow = remember { db.dao().slots() }
+    LaunchedEffect(slotFlow) { slotFlow.collect { reload++ } }
+
     val v = view ?: run {
         // 首帧：读库很快，但仍给一句说明而不是空白
         Box(Modifier.fillMaxSize().padding(22.dp)) {
