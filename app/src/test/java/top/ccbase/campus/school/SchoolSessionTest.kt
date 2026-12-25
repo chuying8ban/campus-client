@@ -49,4 +49,25 @@ class SchoolSessionTest {
   Assert.assertTrue(removals.all{it.first.startsWith("https://eams.cupk.edu.cn")})
   Assert.assertTrue(cm.getCookie("https://example.org/").contains("test=kept"))
  }
+ @Test fun `长期登录默认关_开启会连着记住会话_忘记时一起清`() {
+  Assert.assertFalse(SchoolSession.longLogin(ctx))
+  SchoolSession.setLongLogin(ctx, true)
+  Assert.assertTrue(SchoolSession.longLogin(ctx))
+  Assert.assertTrue("长期登录必须同时打开记住会话", SchoolSession.remembered(ctx))
+  SchoolSession.forget(ctx)
+  Assert.assertFalse(SchoolSession.longLogin(ctx))
+  Assert.assertFalse(SchoolSession.remembered(ctx))
+ }
+ @Test fun `长期登录的会话 cookie 按 400 天写_普通只有 30 天`() {
+  val cm = CookieManager.getInstance()
+  cm.setCookie("https://eams.cupk.edu.cn/student/", "SESSION=dummy; Path=/student/")
+  val out = mutableListOf<String>()
+  SchoolCookie.persistSession(days = 400L, set = { _, spec -> out.add(spec) })
+  val spec = out.firstOrNull { it.startsWith("SESSION=") }
+  Assert.assertNotNull("要把会话 cookie 改写成持久 cookie", spec)
+  Assert.assertTrue("长期登录应写 400 天（Chromium 上限）", spec!!.contains("Max-Age=${400 * 86400}"))
+  val out2 = mutableListOf<String>()
+  SchoolCookie.persistSession(days = 30L, set = { _, spec2 -> out2.add(spec2) })
+  Assert.assertTrue(out2.first { it.startsWith("SESSION=") }.contains("Max-Age=${30 * 86400}"))
+ }
 }

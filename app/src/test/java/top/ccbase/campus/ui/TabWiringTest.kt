@@ -47,18 +47,27 @@ class TabWiringTest {
 
 
     @Test
-    fun `学习库 tab 必须接真实页面而不是空壳`() {
+    fun `空教室 tab 必须接真实页面而不是空壳`() {
         // 抢课页当年就是"页面测过了、入口没接线"，用户装上看到空壳。新 tab 一律照这条钉。
-        val i = branchLine("LIBRARY")
-        assertTrue("CampusTab.LIBRARY 没有分支 —— 点进去会看到'空壳'页", i >= 0)
-        assertTrue("LIBRARY 分支里必须挂 LibraryScreen", src.lines()[i].contains("LearningHub"))
+        val i = branchLine("ROOMFREE")
+        assertTrue("CampusTab.ROOMFREE 没有分支 —— 点进去会看到'空壳'页", i >= 0)
+        assertTrue("ROOMFREE 分支里必须挂 RoomFreeScreen", src.lines()[i].contains("RoomFreeScreen"))
+    }
+
+    @Test
+    fun `学习库已经从底部标签栏撤掉_换成了空教室`() {
+        // 2026-12-25 用户口径：「把学习库功能取消掉，换成空教室」。
+        // 底部标签栏不许再有 LIBRARY（枚举/分支/配色都不行），也不许再挂 LearningHub。
+        assertTrue("CampusTab.LIBRARY 必须撤掉", !src.contains("CampusTab.LIBRARY"))
+        assertTrue("底部标签栏不许再挂 LearningHub", !src.contains("LearningHub("))
+        assertTrue("CampusTab 枚举里的 学习库 标签要换掉", !src.contains("LIBRARY(\"学习库\""))
     }
 
     @Test
     fun `所有真实 tab 的分支都要在 else 之前`() {
         val e = elseLine()
         assertTrue("找不到 else -> ShellScreen，这个测试需要跟着改", e >= 0)
-        listOf("TODAY", "SCHEDULE", "LIBRARY", "ME").forEach { tab ->
+        listOf("TODAY", "SCHEDULE", "ROOMFREE", "ME").forEach { tab ->
             val i = branchLine(tab)
             assertTrue("$tab 没有分支", i >= 0)
             assertTrue("$tab 的分支落在 else 之后 → 是死代码，永远走不到（Kotlin 只给警告）", i < e)

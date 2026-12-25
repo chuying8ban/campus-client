@@ -147,8 +147,6 @@ fun MeScreen(
     onOpenExam: () -> Unit = {},
     /** 成绩单（同上） */
     onOpenGrade: () -> Unit = {},
-    /** 空教室查询（实时问教务） */
-    onOpenRoomFree: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var token by remember { mutableStateOf(TokenStore.token(ctx)) }
@@ -403,11 +401,6 @@ fun MeScreen(
             "成绩",
             "成绩单、平均绩点、已修学分；更新课表时一起刷新",
             onClick = onOpenGrade,
-        )
-        Action(
-            "空教室",
-            "挑一天和时段，看这段时间哪些教室没课；要先用「更新课表」登录过教务",
-            onClick = onOpenRoomFree,
         )
 
         // 「建议与外观」提到「提醒」前面（用户口径 2026-09-30：「把提建议和外观放到提醒前面」）：

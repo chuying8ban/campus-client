@@ -126,14 +126,14 @@ enum class CampusTab(val label: String, val icon: ImageVector, val soon: String)
     // 并且是资源的**唯一**入口（点一门课进去看课程信息 + 资料）。
     // 它是公共资源目录（所有同学探过的活链接，按课程 / 按类型摊开），挑中的会落成
     // 「学习」页里的一条任务 —— 所以图标用"目录"那种意思的 List，跟「学习」的勾区分开。
-    LIBRARY("学习库", Icons.Filled.List, "公共资源目录：按课程 / 按类型挑链接，加到自己的清单"),
+    // 2026-12-25 用户口径：「把学习库功能取消掉，换成空教室」—— 这一格现在是空教室查询。
+    ROOMFREE("空教室", Icons.Filled.Search, "查这个时段哪些教室空着"),
     // 2026-10-18 用户要求：「外观单独放在一个标签里，和其他四个标签并列」。
     // 之前是「我的」里的一个入口 + 一个整屏浮层，等于同一件事两个入口；现在只留这一格。
     APPEARANCE("外观", Icons.Filled.Create, "App 主题、背景图、桌面小组件配色"),
     // 考试 / 成绩：从「我的」点进去的次页，不占底部导航（只在 extra 里出现）
     EXAM("考试", Icons.Filled.DateRange, "考试时间、考场、倒计时"),
     GRADE("成绩", Icons.Filled.List, "成绩单、平均绩点、已修学分"),
-    ROOMFREE("空教室", Icons.Filled.Search, "查这个时段哪些教室空着"),
     ME("我的", Icons.Filled.Person, "账户 / 密码管理 / 关于"),
 }
 
@@ -142,7 +142,6 @@ private val CampusTab.accent: androidx.compose.ui.graphics.Color
     get() = when (this) {
         CampusTab.TODAY -> C.violet
         CampusTab.SCHEDULE -> C.cyan
-        CampusTab.LIBRARY -> C.cyan
         CampusTab.EXAM -> C.amber
         CampusTab.GRADE -> C.green
         CampusTab.ROOMFREE -> C.cyan
@@ -456,7 +455,7 @@ fun CampusShell(version: String, onLogin: () -> Unit) {
     // 所以这里**不再拿 TokenStore.canGrab 当判据**：那是登录那一刻写进本地的值，老用户装上
     // 这个版本也不会重新登录，于是永远看不到那一格。服务端同时把监控那几个接口从 can_grab
     // 放开成"登录即可"（`grab/config` 那个总开关仍只给作者），界面和服务端的判据这才对得上。
-    val tabs = CampusTab.entries.filter { it != CampusTab.EXAM && it != CampusTab.GRADE && it != CampusTab.ROOMFREE }
+    val tabs = CampusTab.entries.filter { it != CampusTab.EXAM && it != CampusTab.GRADE }
 
     Box(Modifier.fillMaxSize()) {
     Scaffold(
@@ -529,7 +528,6 @@ fun CampusShell(version: String, onLogin: () -> Unit) {
                     onUpdate = { showScheduleEditor = false; showCrawl = true },
                     onEdit = { showCrawl = false; showScheduleEditor = true },
                 )
-                CampusTab.LIBRARY -> top.ccbase.campus.ui.library.LearningHub(app.db)
                 // 外观现在是**标签页**而不是浮层：底部栏切过去就是它，不用再「关掉」。
                 CampusTab.APPEARANCE -> top.ccbase.campus.ui.me.AppearanceScreen(
                     onClose = {},
@@ -602,7 +600,6 @@ fun CampusShell(version: String, onLogin: () -> Unit) {
                     onOpenFeedback = { showFeedback = true },
                     onOpenExam = { extra = CampusTab.EXAM },
                     onOpenGrade = { extra = CampusTab.GRADE },
-                    onOpenRoomFree = { extra = CampusTab.ROOMFREE },
                 )
                 else -> ShellScreen(shown, version)
             }

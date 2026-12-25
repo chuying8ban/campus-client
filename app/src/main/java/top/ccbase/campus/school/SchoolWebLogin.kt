@@ -316,7 +316,13 @@ fun SchoolWebLogin(
                 // ① 教务会话 + 门户票据一并改成持久 cookie —— 下次进门户 CAS 直接静默放行；
                 // ② 如果人还停在教务首页/门户回跳页，直接带到课表页。
                 //    不加这一步，用户看到的是"老系统的首页"，会以为更新课表进错了地方。
-                if (SchoolSession.remembered(ctx, profile)) SchoolCookie.persistSession(profile)
+                if (SchoolSession.remembered(ctx, profile)) {
+                    // 长期登录：Cookie 按 Chromium 上限 400 天存（再长会被浏览器钳回去）；
+                    // 普通「记住登录」仍是 30 天。学校那边会话真过期时，靠门户页的
+                    // 自动填表 + 验证码自动识别 + 自动提交把那次登录做掉。
+                    val days = if (SchoolSession.longLogin(ctx, profile)) 400L else 30L
+                    SchoolCookie.persistSession(profile, days = days)
+                }
                 loggedIn = true
                 autoReadPending = true
             } else if (!has && loggedIn) {

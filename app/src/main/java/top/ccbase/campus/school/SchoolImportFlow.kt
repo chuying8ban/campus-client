@@ -117,6 +117,29 @@ fun SchoolImportFlow(
     var credErr by remember { mutableStateOf<String?>(null) }
     var credToast by remember { mutableStateOf<String?>(null) }
     var forgetNotice by remember { mutableStateOf(false) }
+    // 「长期登录」（2026-12-25 用户要的）：手选。勾上 = 会话/CAS 票据按浏览器上限存 400 天
+    // + 记住门户账密；票据真过期时自动填表 + 自动认验证码 + 自动提交，之后不用再手动登录。
+    var longLogin by remember { mutableStateOf(SchoolSession.longLogin(ctx, school)) }
+    var pendingLongLogin by remember { mutableStateOf(false) }
+
+    // 长期登录的勾选逻辑单放一处：整行和 Checkbox 都走它（两处写两份迟早漂移）。
+    fun toggleLongLogin(on: Boolean) {
+        if (on) {
+            if (!CredentialVault.has(ctx, CredentialVault.Realm.PORTAL)) {
+                // 自动重登得有门户账密：先弹存储框，存好那一刻再打开长期登录
+                pendingLongLogin = true
+                credRealm = CredentialVault.Realm.PORTAL
+                credUser = CredentialVault.load(ctx, CredentialVault.Realm.EAMS)?.first ?: ""
+                credPass = ""; credErr = null; credDialog = true
+            } else {
+                SchoolSession.setLongLogin(ctx, true, school)
+                longLogin = true; rememberLogin = true; saveCred = true
+            }
+        } else {
+            SchoolSession.setLongLogin(ctx, false, school)
+            longLogin = false
+        }
+    }
 
 
     androidx.activity.compose.BackHandler {
@@ -234,7 +257,7 @@ fun SchoolImportFlow(
         credToast = null
     }
     if (credDialog) AlertDialog(
-        onDismissRequest = { credDialog = false; saveCred = CredentialVault.hasAny(ctx) },
+        onDismissRequest = { credDialog = false; pendingLongLogin = false; saveCred = CredentialVault.hasAny(ctx) },
         title = { Text("记住${credRealm.title}密码") },
         text = {
             Column {
@@ -298,13 +321,21 @@ fun SchoolImportFlow(
                     credDialog = false
                     credPass = ""
                     credToast = "已保存${credRealm.title}账号密码，下次自动填"
+                    // 点了「长期登录」但门户账密还没存 → 存好这一刻再把长期登录打开
+                    if (pendingLongLogin) {
+                        pendingLongLogin = false
+                        if (CredentialVault.has(ctx, CredentialVault.Realm.PORTAL)) {
+                            SchoolSession.setLongLogin(ctx, true, school)
+                            longLogin = true; rememberLogin = true
+                        }
+                    }
                 } else {
                     credErr = "没存上，稍后再试一次"
                 }
             }) { Text("保存") }
         },
         dismissButton = {
-            TextButton(onClick = { credDialog = false; saveCred = CredentialVault.hasAny(ctx) }) { Text("取消") }
+            TextButton(onClick = { credDialog = false; pendingLongLogin = false; saveCred = CredentialVault.hasAny(ctx) }) { Text("取消") }
         },
     )
     if (forgetNotice) AlertDialog(onDismissRequest={forgetNotice=false},title={Text("已忘记学校登录")},text={Text("本机学校会话已清除，原课表和云端账号未改变。")},confirmButton={TextButton(onClick={forgetNotice=false}){Text("知道了")}})
@@ -333,7 +364,7 @@ fun SchoolImportFlow(
             }
             Text("导入成功后，官方课表将替换本机课程时段（含手动修改）。早晚自习不变。", color = C.txt2, fontSize = 12.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.Checkbox(checked=rememberLogin,onCheckedChange={if(it)confirmRemember=true else {SchoolSession.setRemembered(ctx,false,school);rememberLogin=false;forgetNotice=true}})
+                androidx.compose.material3.Checkbox(checked=rememberLogin,onCheckedChange={if(it)confirmRemember=true else {SchoolSession.setRemembered(ctx,false,school);SchoolSession.setLongLogin(ctx,false,school);rememberLogin=false;longLogin=false;forgetNotice=true}})
                 Text("登录一次，以后进入自动登录\n只在本机保留登录会话，默认不保存密码",color=C.txt2,fontSize=13.sp)
             }
             if(rememberLogin) {
@@ -351,7 +382,7 @@ fun SchoolImportFlow(
                             credUser = (CredentialVault.load(ctx, CredentialVault.Realm.PORTAL)
                                 ?: CredentialVault.load(ctx, CredentialVault.Realm.EAMS))?.first ?: ""
                             credPass = ""; credErr = null; credDialog = true
-                        } else { CredentialVault.clearAll(ctx); saveCred = false; credToast = "已删掉本机保存的账号密码" }
+                        } else { CredentialVault.clearAll(ctx); SchoolSession.setLongLogin(ctx, false, school); longLogin = false; saveCred = false; credToast = "已删掉本机保存的账号密码" }
                     },
                 )
                 Column(Modifier.weight(1f)) {
@@ -383,6 +414,25 @@ fun SchoolImportFlow(
                     }
                 }
             }
+            // 长期登录：手选。勾上 = 票据存一年 + 门户账密自动重登，以后不用再手动登录。
+            // 整行可点（不只那个小方框）—— 用户点字也能勾上。
+            Row(
+                Modifier.fillMaxWidth().clickable { toggleLongLogin(!longLogin) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.Checkbox(
+                    checked = longLogin,
+                    onCheckedChange = { toggleLongLogin(it) },
+                )
+                Column(Modifier.weight(1f)) {
+                    Text("长期登录（以后不用再手动登录）", color = C.txt2, fontSize = 13.sp)
+                    Text(
+                        if (longLogin) "已开启：登录票据存一年；过期时用本机保存的门户账密自动重登（验证码自动识别）"
+                        else "勾上：登录票据存一年，搭配门户账密自动重登，之后直接更新课表就行",
+                        color = C.txt3, fontSize = 11.sp, lineHeight = 16.sp,
+                    )
+                }
+            }
             Spacer(Modifier.height(24.dp))
             Box(
                 Modifier.fillMaxWidth().background(C.violet, RoundedCornerShape(10.dp))
@@ -391,6 +441,7 @@ fun SchoolImportFlow(
                         // 结束后是保留会话还是清掉，以及要不要把会话改写成持久 cookie。
                         SchoolSession.markAsked(ctx, school)
                         SchoolSession.setRemembered(ctx, rememberLogin, school)
+                        if (longLogin) SchoolSession.setLongLogin(ctx, true, school)
                         stage = Stage.Web
                     }
                     .padding(vertical = 14.dp),
