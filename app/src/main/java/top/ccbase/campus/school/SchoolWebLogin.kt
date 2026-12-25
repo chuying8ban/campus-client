@@ -367,6 +367,8 @@ fun SchoolWebLogin(
                     if (db != null) {
                         wv.extractEamsProfile()?.let { SchoolProfileCache.save(db, it) }
                         wv.extractEamsRecords()?.let { SchoolRecordsCache.save(db, it) }
+                        // 培养方案完成情况（学分进度）：跟学籍/成绩同一趟顺手读，失败不影响导课表
+                        wv.extractEamsProgram()?.let { SchoolProgramCache.save(db, it) }
                     }
                 }
                 if (!SchoolSession.remembered(wv.context, profile)) SchoolCookie.clearAll(wv, profile) else SchoolSession.flush()
@@ -1022,6 +1024,12 @@ private suspend fun WebView.extractEamsProfile(): String? = withContext(Dispatch
 private suspend fun WebView.extractEamsRecords(): String? = withContext(Dispatchers.Main) {
     evaluate(ShuweiExtraction.recordsScript)
     waitForGlobal("__eamsRecords", "__eamsRecordsError", 30_000)
+}
+
+/** 培养方案完成情况（学分进度）：同上，失败不影响导课表。 */
+private suspend fun WebView.extractEamsProgram(): String? = withContext(Dispatchers.Main) {
+    evaluate(SchoolProgramExtraction.script)
+    waitForGlobal("__eamsProgram", "__eamsProgramError", 20_000)
 }
 
 /** 等注入脚本把结果写进 `window.<name>`；出错或被 _error 标记就返回 null。 */

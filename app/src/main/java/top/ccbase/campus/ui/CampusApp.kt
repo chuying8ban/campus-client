@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -132,6 +133,7 @@ enum class CampusTab(val label: String, val icon: ImageVector, val soon: String)
     // 考试 / 成绩：从「我的」点进去的次页，不占底部导航（只在 extra 里出现）
     EXAM("考试", Icons.Filled.DateRange, "考试时间、考场、倒计时"),
     GRADE("成绩", Icons.Filled.List, "成绩单、平均绩点、已修学分"),
+    ROOMFREE("空教室", Icons.Filled.Search, "查这个时段哪些教室空着"),
     ME("我的", Icons.Filled.Person, "账户 / 密码管理 / 关于"),
 }
 
@@ -143,6 +145,7 @@ private val CampusTab.accent: androidx.compose.ui.graphics.Color
         CampusTab.LIBRARY -> C.cyan
         CampusTab.EXAM -> C.amber
         CampusTab.GRADE -> C.green
+        CampusTab.ROOMFREE -> C.cyan
         CampusTab.APPEARANCE -> C.magenta
         CampusTab.ME -> C.violet
     }
@@ -453,7 +456,7 @@ fun CampusShell(version: String, onLogin: () -> Unit) {
     // 所以这里**不再拿 TokenStore.canGrab 当判据**：那是登录那一刻写进本地的值，老用户装上
     // 这个版本也不会重新登录，于是永远看不到那一格。服务端同时把监控那几个接口从 can_grab
     // 放开成"登录即可"（`grab/config` 那个总开关仍只给作者），界面和服务端的判据这才对得上。
-    val tabs = CampusTab.entries.filter { it != CampusTab.EXAM && it != CampusTab.GRADE }
+    val tabs = CampusTab.entries.filter { it != CampusTab.EXAM && it != CampusTab.GRADE && it != CampusTab.ROOMFREE }
 
     Box(Modifier.fillMaxSize()) {
     Scaffold(
@@ -543,6 +546,7 @@ fun CampusShell(version: String, onLogin: () -> Unit) {
                 )
                 CampusTab.EXAM -> top.ccbase.campus.ui.records.ExamScreen(app.db)
                 CampusTab.GRADE -> top.ccbase.campus.ui.records.GradeScreen(app.db)
+                CampusTab.ROOMFREE -> top.ccbase.campus.ui.records.RoomFreeScreen(app.db)
                 CampusTab.ME -> MeScreen(
                     // 监控**不再从「我的」进**（用户口径 2026-09-30：「把我的里面的监控删了」）——
                     // 入口只剩底部菜单栏那一格，同一件事不留两个入口。
@@ -598,6 +602,7 @@ fun CampusShell(version: String, onLogin: () -> Unit) {
                     onOpenFeedback = { showFeedback = true },
                     onOpenExam = { extra = CampusTab.EXAM },
                     onOpenGrade = { extra = CampusTab.GRADE },
+                    onOpenRoomFree = { extra = CampusTab.ROOMFREE },
                 )
                 else -> ShellScreen(shown, version)
             }
