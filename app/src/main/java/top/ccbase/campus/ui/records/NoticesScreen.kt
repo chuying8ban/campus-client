@@ -79,7 +79,9 @@ fun NoticesScreen(embedded: Boolean = true) {
                 .sortedByDescending { it.date }
             // 时效性（2026-12-28 用户：「现在里面的通知太陈旧了」）：只留近 60 天的
             val cutoff = java.time.LocalDate.now().minusDays(60).toString()
-            items = merged.filter { it.date >= cutoff }
+            // 3.5.14 修 bug：几个来源会抓到同一篇（教务部汇总栏和子栏目都列了它），
+            // LazyColumn 的 key 重复 → Compose 直接崩（用户反馈「乱切页面或闪退」）。
+            items = merged.filter { it.date >= cutoff }.distinctBy { it.url }
             if (merged.isEmpty() && lists.any { it.isFailure }) {
                 error = lists.firstNotNullOfOrNull { it.exceptionOrNull()?.message } ?: "取不到通知"
             }
@@ -137,20 +139,19 @@ fun NoticesScreen(embedded: Boolean = true) {
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(items, key = { it.url + it.title }) { n ->
+                items(items, key = { it.url }) { n ->
                     NoticeRow(n, loading = detailLoading == n.url) {
                         if (detailLoading != null) return@NoticeRow
                         detailLoading = n.url
                         scope.launch {
                             val body = runCatching { CampusNotices.fetchDetail(n.url) }.getOrNull()
                             detailLoading = null
-                            if (body.isNullOrBlank()) {
-                                Links.open(ctx, n.url)   // 取不到正文就退回浏览器打开
-                            } else {
-                                detailTitle = n.title
-                                detailBody = body
-                                detailUrl = n.url
-                            }
+                            // 3.5.14：取不到正文**不再自动跳浏览器**（那会让 App 突然被切走/以为乱切页面），
+                            // 改成弹窗里说明 + 留「浏览器打开」按钮让用户自己决定。
+                            detailTitle = n.title
+                            detailBody = body?.takeIf { it.isNotBlank() }
+                                ?: "这篇的正文没取到（页面模板可能不一样），点下面「浏览器打开」看原文。"
+                            detailUrl = n.url
                         }
                     }
                 }

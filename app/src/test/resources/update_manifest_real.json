@@ -1,11 +1,10 @@
 {
-  "version_code": 232,
-  "version_name": "3.5.12",
-  "url": "/updates/campus-3.5.12.apk",
-  "sha256": "d5a5f39352fa88be4fda0ec9912a7200e8545e623292cf1388e7b6b1af19eb1b",
-  "size": 29802612,
+  "version_code": 233,
+  "version_name": "3.5.13",
+  "url": "/updates/campus-3.5.13.apk",
+  "sha256": "1b3e707da79930dd83fdc088395633c1766484fdd77a3484ddce68f870f4ef14",
+  "size": 29802644,
   "notes": [
-    "修：更新说明弹窗不跟主题走（浅色皮肤下还是黑卡），现在跟着当前主题配色",
-    "修：今日页底部「换配色」误触会莫名跳到外观，已删掉这个重复入口"
+    "修：自动续登后读课表报「找不到学期」，改成等页面就绪再读并重试"
   ]
 }
