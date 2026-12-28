@@ -84,9 +84,9 @@ object WidgetThemes {
         WidgetTheme("glass", "半透明", bgColor = 0x660B0910, accentColor = 0xFFA06BFF.toInt()),
         // 中石大特色（3.5.6）：浅底 + 石油红主色，跟 App 内「融合门户」皮肤同一套
         WidgetTheme(
-            "cupk", "中石大特色", bgColor = 0xF7F7F6FB.toInt(), light = true,
-            headColor = 0xFF1A1626.toInt(), bodyColor = 0xFF4A4460.toInt(),
-            dimColor = 0xFF6E6788.toInt(), accentColor = 0xFFB3261E.toInt(),
+            "cupk", "中石大特色", bgColor = 0xF7FFFFFF.toInt(), light = true,
+            headColor = 0xFF14121D.toInt(), bodyColor = 0xFF3F3A52.toInt(),
+            dimColor = 0xFF6F6985.toInt(), accentColor = 0xFFB3261E.toInt(),
         ),
     )
 

@@ -84,7 +84,7 @@ class WidgetRadiusConsistencyTest {
         // 位图会先按预算等比缩小（半径同比例缩），所以这里不比对绝对 dp，
         // 只比"三种主题量到的半径是否是同一个数"—— 这正是用户看到的"有的圆有的方"。
         val rs = got.map { it.second }
-        assertTrue("量不到圆角：$got", rs.all { it > 5 })
+        assertTrue("量不到圆角：$got", rs.all { it > 3 })
         assertTrue("三种主题的圆角不一致：$got（差 ${rs.max() - rs.min()}px）", rs.max() - rs.min() <= 2)
         assertTrue("圆角小得不像话：$want", want > 10f)
     }

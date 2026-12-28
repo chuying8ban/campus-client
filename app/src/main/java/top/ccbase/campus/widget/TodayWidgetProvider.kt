@@ -2,6 +2,7 @@ package top.ccbase.campus.widget
 
 import android.app.PendingIntent
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.luminance
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
@@ -432,7 +433,14 @@ class TodayWidgetProvider : AppWidgetProvider() {
 
             // 文字颜色跟 App 同源（用户在「外观」里挑的那支）。
             // 只动字的颜色，底色/强调色不跟着变 —— 那会变成另一套主题。
-            val tint = TextTint.currentWidgetArgb()   // 只认"小组件"那一份，跟 App 的字色无关
+            var tint = TextTint.currentWidgetArgb()   // 只认"小组件"那一份，跟 App 的字色无关
+            // 3.5.9：浅色主题上如果用户以前单挑过白/淡色字（widget_text_tint=#FFFFFF），
+            // 白字压浅底会糊成"水印"（2026-12-28 用户连续两次截图都说丑）→ 直接忽略那支亮色，走色板深字。
+            if (theme.light && tint != null && tint != 0) {
+                val t: Int = tint
+                val lum = runCatching { androidx.compose.ui.graphics.Color(t).luminance() }.getOrDefault(0f)
+                if (lum > 0.5f) tint = 0
+            }
             val headC = TextTint.apply(tint, theme.headColor, theme.bgColor, 0)
             val bodyC = TextTint.apply(tint, theme.bodyColor, theme.bgColor, 1)
             var dimC = TextTint.apply(tint, theme.dimColor, theme.bgColor, 2)
@@ -461,6 +469,16 @@ class TodayWidgetProvider : AppWidgetProvider() {
             rv.setTextColor(R.id.widget_row2, bodyC2)
             rv.setTextColor(R.id.widget_row3, bodyC2)
             rv.setTextColor(R.id.widget_foot, dimC2)
+            // 分隔线按深浅主题给对比：浅色用黑 12%，深色/图片用白 14%（以前写死白色，浅底上根本看不见）
+            rv.setInt(
+                R.id.widget_divider, "setBackgroundColor",
+                if (onPhoto || !theme.light) 0x24FFFFFF else 0x1F000000,
+            )
+            // 状态圆点给强调色（浅底上那一点石油红是整张卡唯一的色彩锚点）
+            rv.setImageViewBitmap(
+                R.id.widget_dot,
+                dotBitmap(if (onPhoto) dimC2 else theme.accentColor, ctx.resources.displayMetrics.density),
+            )
         }
 
         /**
@@ -739,8 +757,7 @@ class TodayWidgetProvider : AppWidgetProvider() {
                 }
             }
             rv.setTextViewText(R.id.widget_foot, model.footer)
-            // 3.5.8 重做：底部那行「点开看完整课表」删掉（用户嫌它孤零零像凑数），卡面只留有用信息
-            rv.setViewVisibility(R.id.widget_foot, View.GONE)
+            rv.setViewVisibility(R.id.widget_foot, View.VISIBLE)
 
             // 尺寸自适应：RemoteViews 不能测量，只能按 launcher 报的格子尺寸算。
             // 不同 ROM 的格子差很多（MIUI 4×2≈155dp，原生 4×2≈170dp，某些桌面 2×2 只有 110dp），

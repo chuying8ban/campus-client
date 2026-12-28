@@ -24,13 +24,24 @@ object CampusNotices {
     val SOURCES = listOf(
         Source("school", "学校通知", "https://www.cupk.edu.cn/tzgg/"),
         Source("jwb", "教务部", "https://www.cupk.edu.cn/jwb/tzgg/"),
+        Source("jwb_xjgl", "学籍管理", "https://www.cupk.edu.cn/jwb/xjgl/tzgg/"),
+        Source("jwb_jxyx", "教学运行", "https://www.cupk.edu.cn/jwb/jxyx/tzgg/"),
+        Source("jwb_sjjx", "实践教学", "https://www.cupk.edu.cn/jwb/sjjx/tzgg/"),
     )
+
+    /** 每页 10 条；默认翻 3 页（约 30 条/来源）。 */
+    const val PAGES_PER_SOURCE = 3
 
     private const val UA =
         "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36"
 
     private val itemRe = Regex(
         """<span class="SecondArticle__art--day">(\d{4})</span>[\s\S]{0,200}?<span class="SecondArticle__art--month">([^<]+)</span>[\s\S]{0,400}?<a class="SecondArticle__art--link" href="([^"]+)"[\s\S]{0,200}?<h3[^>]*>([\s\S]*?)</h3>"""
+    )
+
+    /** 教务部那套列表模板（middleNotice）：`<li class="middleNotice__notice--list"><a href title>…</a><span class="middleNotice--dates">日期</span>` */
+    private val itemRe2 = Regex(
+        """<a href="([^"]+)"[^>]*title="([^"]+)"[^>]*>([^<]*)</a>\s*<span class="middleNotice--dates">([^<]+)</span>"""
     )
 
     private fun unescape(s: String): String = s
@@ -48,19 +59,33 @@ object CampusNotices {
             val u = URL(baseUrl)
             "${u.protocol}://${u.host}"
         }.getOrNull().orEmpty()
-        return itemRe.findAll(html).mapNotNull { m ->
+        val out = ArrayList<NoticeItem>()
+        itemRe.findAll(html).forEach { m ->
             val year = m.groupValues[1].trim()
             val md = m.groupValues[2].trim()
             val href = m.groupValues[3].trim()
             val title = unescape(m.groupValues[4].replace(Regex("<[^>]+>"), " ")).replace(Regex("\\s+"), " ").trim()
-            if (title.isEmpty() || href.isEmpty()) return@mapNotNull null
-            val url = if (href.startsWith("http")) href else root + (if (href.startsWith("/")) href else "/$href")
-            NoticeItem(title, "$year-$md", url, source)
-        }.toList()
+            if (title.isNotEmpty() && href.isNotEmpty()) {
+                val url = if (href.startsWith("http")) href else root + (if (href.startsWith("/")) href else "/$href")
+                out.add(NoticeItem(title, "$year-$md", url, source))
+            }
+        }
+        if (out.isEmpty()) {
+            itemRe2.findAll(html).forEach { m ->
+                val href = m.groupValues[1].trim()
+                val title = unescape(m.groupValues[2]).replace(Regex("\\s+"), " ").trim()
+                val date = m.groupValues[4].trim()
+                if (title.isNotEmpty() && href.isNotEmpty()) {
+                    val url = if (href.startsWith("http")) href else root + (if (href.startsWith("/")) href else "/$href")
+                    out.add(NoticeItem(title, date, url, source))
+                }
+            }
+        }
+        return out
     }
 
-    suspend fun fetch(src: Source): List<NoticeItem> = withContext(Dispatchers.IO) {
-        val conn = (URL(src.url).openConnection() as HttpURLConnection).apply {
+    private fun get(url: String): String {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 10_000
             readTimeout = 15_000
@@ -69,10 +94,49 @@ object CampusNotices {
         }
         try {
             if (conn.responseCode !in 200..299) throw IllegalStateException("官网返回 HTTP ${conn.responseCode}")
-            val html = conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
-            parse(html, src.url, src.name)
+            return conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
         } finally {
             conn.disconnect()
         }
+    }
+
+    /** 一个来源翻 [pages] 页（第 1 页是目录本身，之后 index_2.shtml / index_3.shtml …），按链接去重。 */
+    suspend fun fetch(src: Source, pages: Int = PAGES_PER_SOURCE): List<NoticeItem> = withContext(Dispatchers.IO) {
+        val all = LinkedHashMap<String, NoticeItem>()
+        var lastErr: Exception? = null
+        for (p in 1..pages.coerceAtLeast(1)) {
+            val url = if (p == 1) src.url else src.url.trimEnd('/') + "/index_$p.shtml"
+            try {
+                parse(get(url), src.url, src.name).forEach { all.putIfAbsent(it.url, it) }
+            } catch (e: Exception) {
+                lastErr = e
+                if (p == 1) throw e else break   // 首页失败算失败；后面页失败就先返回已有的
+            }
+        }
+        if (all.isEmpty() && lastErr != null) throw lastErr
+        all.values.toList()
+    }
+
+    /** 通知正文（点开在 App 里看）：静态页 `c-right-detail__content` 块，失败返回 null（界面退回浏览器打开）。 */
+    suspend fun fetchDetail(url: String): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val html = get(url)
+            val i = html.indexOf("c-right-detail__content")
+            if (i < 0) return@runCatching null
+            var block = html.substring(i, minOf(html.length, i + 30_000))
+            block = block.replace(Regex("<script[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), " ")
+                .replace(Regex("<style[\\s\\S]*?</style>", RegexOption.IGNORE_CASE), " ")
+                .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+                .replace(Regex("</p>", RegexOption.IGNORE_CASE), "\n")
+            var text = unescape(block.replace(Regex("<[^>]+>"), " "))
+            text = text.replace(Regex("[ \\t\\u00a0]+"), " ")
+                .replace(Regex("\\n\\s*\\n+"), "\n").trim()
+            // 砍掉尾部"分享到…/版权"部分
+            listOf("分享到", "版权所有").forEach { mark ->
+                val k = text.indexOf(mark)
+                if (k > 200) text = text.substring(0, k).trim()
+            }
+            text.takeIf { it.length > 20 }
+        }.getOrNull()
     }
 }

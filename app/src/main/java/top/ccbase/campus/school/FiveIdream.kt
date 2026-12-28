@@ -74,6 +74,26 @@ object FiveIdream {
         val aid: String,
     )
     data class Session(val uid: String, val token: String, val name: String)
+    data class OpenActivity(
+        val name: String,
+        val statusText: String,
+        val time: String,
+        val category: String,
+        val maxScore: String,
+        val aid: String,
+    )
+    data class ActivityDetail(
+        val name: String,
+        val statusText: String,
+        val time: String,
+        val address: String,
+        val module: String,
+        val category: String,
+        val joinInfo: String,
+        val joinWindow: String,
+        val content: String,
+        val canJoin: Boolean,
+    )
 
     // ------------------------------------------------------------------ 加密
 
@@ -310,5 +330,79 @@ object FiveIdream {
                     ?: (o["aid"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
             )
         }
+    }
+
+    /** 可报名活动（App 活动列表第 1 页，客户端筛「报名中」）。 */
+    suspend fun openActivities(ctx: Context, s: Session, page: Int = 1): List<OpenActivity> {
+        val params = linkedMapOf(
+            "uid" to s.uid,
+            "token" to s.token,
+            "version" to VERSION,
+            "page" to page.toString(),
+            "timestamp" to System.currentTimeMillis().toString(),
+        )
+        params["signToken"] = signToken(params)
+        val d = post(ctx, "/v2/activity/activities", params)
+        val list = (d as? JsonObject)?.get("list") as? JsonArray ?: return emptyList()
+        return list.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val name = (o["name"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            if (name.isEmpty()) return@mapNotNull null
+            OpenActivity(
+                name = name,
+                statusText = (o["statusText"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                time = (o["activitytime"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                category = (o["catalog2name"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                maxScore = (o["maxScore"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                aid = (o["activityId"] as? JsonPrimitive)?.contentOrNull
+                    ?: (o["aid"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+            )
+        }
+    }
+
+    /** 活动详情（时间地点、模块/类别、报名人数、报名窗口、简介）。 */
+    suspend fun activityDetail(ctx: Context, s: Session, aid: String): ActivityDetail? {
+        val params = linkedMapOf(
+            "uid" to s.uid,
+            "token" to s.token,
+            "version" to VERSION,
+            "activityId" to aid,
+        )
+        params["signToken"] = signToken(params)
+        val o = post(ctx, "/v2/activity/detail", params) as? JsonObject ?: return null
+        fun str(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        fun fmt(v: String): String {
+            // enddate 是 13 位毫秒时间戳（python 实测），startdate 是 "2026.12.29 10:30" 文本
+            if (v.length >= 12 && v.all { it.isDigit() }) {
+                return runCatching {
+                    java.text.SimpleDateFormat("yyyy.MM.dd HH:mm", java.util.Locale.CHINA)
+                        .format(java.util.Date(v.toLong()))
+                }.getOrDefault(v)
+            }
+            return v
+        }
+        val start = fmt(str("startdate").ifBlank { str("begin") })
+        val end = fmt(str("enddate").ifBlank { str("end") })
+        val time = when {
+            start.isNotBlank() && end.isNotBlank() -> "$start ~ $end"
+            start.isNotBlank() -> start
+            else -> str("activitytime")
+        }
+        val joinNum = str("joinNum")
+        val joinMax = str("joinmaxnum")
+        val content = str("content").replace(Regex("<[^>]+>"), " ")
+            .replace(Regex("\\s+"), " ").trim().take(260)
+        return ActivityDetail(
+            name = str("activityName"),
+            statusText = str("statusText"),
+            time = time,
+            address = str("address"),
+            module = str("catalog1name"),
+            category = str("catalog2name"),
+            joinInfo = if (joinNum.isNotBlank() || joinMax.isNotBlank()) "已报名 $joinNum/$joinMax" else "",
+            joinWindow = str("joindate"),
+            content = content,
+            canJoin = (o["canJoin"] as? JsonPrimitive)?.contentOrNull == "true",
+        )
     }
 }

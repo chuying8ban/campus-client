@@ -56,7 +56,7 @@ class WidgetModelTest {
         assertEquals("08:00-09:35 · A301", m.meta)
         assertEquals(1, m.rows.size)
         assertEquals("大学英语", m.rows[0].name)
-        assertEquals("点开看完整课表", m.footer)
+        assertEquals("今天共 2 节", m.footer)
     }
 
     @Test

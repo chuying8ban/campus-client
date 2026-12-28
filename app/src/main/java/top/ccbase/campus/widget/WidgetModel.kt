@@ -159,7 +159,13 @@ fun buildWidgetModel(
     val upcoming = entries.count { it.status == "now" || it.status == "todo" }
     val hidden = (upcoming - if (focus != null) 1 else 0).coerceAtLeast(0) - rows.size
     // 任务系统已经取消（用户确认不再用），小组件不许再冒出"还有 N 件任务"。
-    val footer = if (hidden > 0) "还有 $hidden 项" else "点开看完整课表"
+    // 3.5.9：页脚从「点开看完整课表」改成有用的一行（今天共几节），把卡片底部那块空白填上。
+    val totalToday = view.classes.size + view.selfstudy.size
+    val footer = when {
+        hidden > 0 -> "还有 $hidden 项"
+        totalToday > 0 -> "今天共 $totalToday 节"
+        else -> "点开看完整课表"
+    }
 
     return WidgetModel(status, dateLine, week, headline, meta, rows, footer)
 }

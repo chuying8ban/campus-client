@@ -53,7 +53,25 @@ class CampusNoticesTest {
     }
 
     @Test
-    fun `来源清单是学校通知加教务部`() {
-        assertEquals(listOf("school", "jwb"), CampusNotices.SOURCES.map { it.id })
+    fun `来源清单是学校通知加教务部各栏目`() {
+        val ids = CampusNotices.SOURCES.map { it.id }
+        assertEquals("school", ids.first())
+        assertEquals("jwb", ids[1])
+        assertTrue("教务部子栏目也要有", ids.size >= 4)
+    }
+
+    @Test
+    fun `教务部 middleNotice 列表模板也能解析`() {
+        val h = """
+            <li class="middleNotice__notice--list">
+              <a href="/jwb/c/2026-12-21/540564.shtml" title="关于2026年教务部职员晋升名单的公示">关于2026年教务部职员晋升名单的公示</a>
+              <span class="middleNotice--dates">2026-12-21</span>
+            </li>
+        """.trimIndent()
+        val items = CampusNotices.parse(h, "https://www.cupk.edu.cn/jwb/tzgg/", "教务部")
+        assertEquals(1, items.size)
+        assertEquals("关于2026年教务部职员晋升名单的公示", items[0].title)
+        assertEquals("2026-12-21", items[0].date)
+        assertEquals("https://www.cupk.edu.cn/jwb/c/2026-12-21/540564.shtml", items[0].url)
     }
 }

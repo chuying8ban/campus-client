@@ -59,6 +59,9 @@ fun DreamScreen(embedded: Boolean = true) {
     var error by remember { mutableStateOf<String?>(null) }
     var home by remember { mutableStateOf<FiveIdream.Homepage?>(null) }
     var acts by remember { mutableStateOf<List<FiveIdream.Activity>>(emptyList()) }
+    var openActs by remember { mutableStateOf<List<FiveIdream.OpenActivity>>(emptyList()) }
+    var detail by remember { mutableStateOf<FiveIdream.ActivityDetail?>(null) }
+    var detailLoading by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(session, reload) {
@@ -68,6 +71,9 @@ fun DreamScreen(embedded: Boolean = true) {
         try {
             home = FiveIdream.homepage(ctx, s)
             acts = FiveIdream.activities(ctx, s, 1)
+            // 可报名活动（只留「报名中」，失败不影响上面两块）
+            openActs = runCatching { FiveIdream.openActivities(ctx, s, 1) }.getOrDefault(emptyList())
+                .filter { it.statusText == "报名中" }
         } catch (e: FiveIdream.AuthExpired) {
             val cred = CredentialVault.loadNamed(ctx, FiveIdream.CRED_KEY)
             if (cred != null) {
@@ -250,6 +256,54 @@ fun DreamScreen(embedded: Boolean = true) {
             }
         }
         item {
+            Text("可报名活动（${openActs.size}）", fontSize = 12.5.sp, color = C.txt2, fontWeight = FontWeight.Medium)
+        }
+        if (openActs.isEmpty() && !loading) {
+            item { Text("当前没有正在报名的活动", fontSize = 12.5.sp, color = C.txt3) }
+        }
+        openActs.forEach { a ->
+            item(key = "open:" + a.aid) {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .background(C.card, RoundedCornerShape(14.dp))
+                        .border(1.dp, C.line, RoundedCornerShape(14.dp))
+                        .clickable {
+                            if (detailLoading != null) return@clickable
+                            detailLoading = a.aid
+                            scope.launch {
+                                detail = runCatching {
+                                    FiveIdream.activityDetail(ctx, session!!, a.aid)
+                                }.getOrNull()
+                                detailLoading = null
+                            }
+                        }
+                        .padding(horizontal = 13.dp, vertical = 10.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(a.name, fontSize = 13.5.sp, color = C.txt, lineHeight = 19.sp,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (detailLoading == a.aid) "读取中…" else "报名中",
+                            fontSize = 10.5.sp, color = C.violet,
+                            modifier = Modifier
+                                .background(C.violet.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 5.dp, vertical = 2.dp),
+                        )
+                    }
+                    val sub = listOfNotNull(
+                        a.time.takeIf { it.isNotBlank() },
+                        a.category.takeIf { it.isNotBlank() },
+                        a.maxScore.takeIf { it.isNotBlank() },
+                    )
+                    if (sub.isNotEmpty()) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(sub.joinToString(" · "), fontSize = 11.sp, color = C.txt3)
+                    }
+                }
+            }
+        }
+        item {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("数据读自到梦空间 App 接口（只读）", fontSize = 10.sp, color = C.txt3, modifier = Modifier.weight(1f))
                 Text("退出登录", fontSize = 11.sp, color = C.violet,
@@ -261,5 +315,27 @@ fun DreamScreen(embedded: Boolean = true) {
                     }.padding(4.dp))
             }
         }
+    }
+
+    detail?.let { d ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { detail = null },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { detail = null }) { Text("关闭") }
+            },
+            title = { Text(d.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("状态：${d.statusText}" + if (d.canJoin) " · 可报名" else "", fontSize = 12.sp, color = C.txt2)
+                    if (d.time.isNotBlank()) Text("时间：${d.time}", fontSize = 12.sp, color = C.txt2)
+                    if (d.address.isNotBlank()) Text("地点：${d.address}", fontSize = 12.sp, color = C.txt2)
+                    val cat = listOfNotNull(d.module.takeIf { it.isNotBlank() }, d.category.takeIf { it.isNotBlank() }).joinToString(" / ")
+                    if (cat.isNotBlank()) Text("类别：$cat", fontSize = 12.sp, color = C.txt2)
+                    if (d.joinInfo.isNotBlank()) Text(d.joinInfo, fontSize = 12.sp, color = C.txt2)
+                    if (d.joinWindow.isNotBlank()) Text("报名时间：${d.joinWindow}", fontSize = 12.sp, color = C.txt2)
+                    if (d.content.isNotBlank()) Text(d.content, fontSize = 12.sp, color = C.txt3, lineHeight = 18.sp)
+                }
+            },
+        )
     }
 }

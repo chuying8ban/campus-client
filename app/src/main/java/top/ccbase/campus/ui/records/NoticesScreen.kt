@@ -12,13 +12,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +62,10 @@ fun NoticesScreen(embedded: Boolean = true) {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    var detailTitle by remember { mutableStateOf<String?>(null) }
+    var detailBody by remember { mutableStateOf<String?>(null) }
+    var detailUrl by remember { mutableStateOf<String?>(null) }
+    var detailLoading by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(pick, reload) {
         loading = true
@@ -82,7 +90,8 @@ fun NoticesScreen(embedded: Boolean = true) {
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 4.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 4.dp)
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -127,7 +136,21 @@ fun NoticesScreen(embedded: Boolean = true) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(items, key = { it.url + it.title }) { n ->
-                    NoticeRow(n) { Links.open(ctx, n.url) }
+                    NoticeRow(n, loading = detailLoading == n.url) {
+                        if (detailLoading != null) return@NoticeRow
+                        detailLoading = n.url
+                        scope.launch {
+                            val body = runCatching { CampusNotices.fetchDetail(n.url) }.getOrNull()
+                            detailLoading = null
+                            if (body.isNullOrBlank()) {
+                                Links.open(ctx, n.url)   // 取不到正文就退回浏览器打开
+                            } else {
+                                detailTitle = n.title
+                                detailBody = body
+                                detailUrl = n.url
+                            }
+                        }
+                    }
                 }
                 item {
                     Text(
@@ -138,11 +161,32 @@ fun NoticesScreen(embedded: Boolean = true) {
                 }
             }
         }
+
+        detailBody?.let { body ->
+            AlertDialog(
+                onDismissRequest = { detailBody = null },
+                confirmButton = {
+                    TextButton(onClick = {
+                        detailUrl?.let { Links.open(ctx, it) }
+                        detailBody = null
+                    }) { Text("浏览器打开") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { detailBody = null }) { Text("关闭") }
+                },
+                title = { Text(detailTitle ?: "通知", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2) },
+                text = {
+                    Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                        Text(body, fontSize = 12.5.sp, color = C.txt2, lineHeight = 20.sp)
+                    }
+                },
+            )
+        }
     }
 }
 
 @Composable
-private fun NoticeRow(n: NoticeItem, onClick: () -> Unit) {
+private fun NoticeRow(n: NoticeItem, loading: Boolean = false, onClick: () -> Unit) {
     Column(
         Modifier.fillMaxWidth()
             .background(C.card, RoundedCornerShape(14.dp))
@@ -154,7 +198,7 @@ private fun NoticeRow(n: NoticeItem, onClick: () -> Unit) {
             Text(n.date, fontSize = 11.sp, color = C.violet, style = Digits)
             Spacer(Modifier.width(8.dp))
             Text(
-                n.source, fontSize = 10.sp, color = C.txt3,
+                if (loading) "读取中…" else n.source, fontSize = 10.sp, color = C.txt3,
                 modifier = Modifier
                     .background(C.bgSoft, RoundedCornerShape(6.dp))
                     .padding(horizontal = 5.dp, vertical = 1.dp),
