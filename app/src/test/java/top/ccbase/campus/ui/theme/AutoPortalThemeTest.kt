@@ -11,7 +11,8 @@ import org.robolectric.annotation.GraphicsMode
 import top.ccbase.campus.CampusApplication
 
 /**
- * 3.5.4：升级后自动套「融合门户」主题（只套一次、不覆盖用户自己挑的外观、离线也能成）。
+ * 3.5.5：装新版后**强制**自动套一次「融合门户」主题（不管之前是什么外观），套过一次后不再抢。
+ * 3.5.4 的守卫「只套出厂默认」把深色+琥珀+雪夜背景的自己挡在门外（用户反馈"主题依然没变"）。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -20,39 +21,39 @@ class AutoPortalThemeTest {
 
     private fun app() = ApplicationProvider.getApplicationContext<CampusApplication>()
 
-    private fun resetToDefault() {
+    private fun reset(theme: String, accent: String) {
         val a = app()
         a.getSharedPreferences("auto_theme", 0).edit().clear().commit()
-        AppearanceStore.setTheme(a, AppearanceStore.DARK)
-        AppearanceStore.setAccent(a, AccentSpec.DEFAULT)
+        AppearanceStore.setTheme(a, theme)
+        AppearanceStore.setAccent(a, accent)
         AppearanceStore.setBackground(a, AppearanceStore.BG_SOLID)
     }
 
     @Test
     fun `出厂默认时自动套融合门户且只套一次`() {
         val a = app()
-        resetToDefault()
+        reset(AppearanceStore.DARK, AccentSpec.DEFAULT)
         AutoPortalTheme.maybeApply(a)
 
         assertEquals("浅色", AppearanceStore.LIGHT, AppearanceStore.theme.value)
         assertEquals("石油红", "diy:102:1.0", AppearanceStore.accent.value)
         assertTrue("背景要进素材库并套上", AppearanceStore.background.value.startsWith("mat:app:"))
         assertEquals(0.62f, AppearanceStore.bgAlpha.value, 0.001f)
-        assertTrue("标记已套过", a.getSharedPreferences("auto_theme", 0).getBoolean("portal_applied_v1", false))
+        assertTrue(a.getSharedPreferences("auto_theme", 0).getBoolean("portal_applied_v2", false))
 
-        // 第二次再调不会又改一次（用户随后自己改主题也不会被抢回去）
+        // 之后用户自己改主题，不再被抢回去
         AppearanceStore.setAccent(a, "preset:ocean")
         AutoPortalTheme.maybeApply(a)
         assertEquals("preset:ocean", AppearanceStore.accent.value)
     }
 
     @Test
-    fun `用户自己改过外观就不覆盖`() {
+    fun `之前自己挑过深色琥珀的用户也强制切一次`() {
         val a = app()
-        resetToDefault()
-        AppearanceStore.setAccent(a, "preset:mint")
+        reset(AppearanceStore.DARK, "preset:amber")
         AutoPortalTheme.maybeApply(a)
-        assertEquals("preset:mint", AppearanceStore.accent.value)
-        assertEquals(AppearanceStore.DARK, AppearanceStore.theme.value)
+        assertEquals(AppearanceStore.LIGHT, AppearanceStore.theme.value)
+        assertEquals("diy:102:1.0", AppearanceStore.accent.value)
+        assertTrue(AppearanceStore.background.value.startsWith("mat:app:"))
     }
 }

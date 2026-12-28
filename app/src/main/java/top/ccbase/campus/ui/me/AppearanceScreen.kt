@@ -294,6 +294,12 @@ private fun AppThemePane(
     // 点一张卡＝明暗、强调色、背景、浓淡一次全换（ThemePacks.apply）。
     // 精选主题已删（2026-12-26 用户要求）
 
+    // 中石大特色主题（2026-12-28 用户：「外观里面要把那个中石大特色主题放进去」）：
+    // 一套成品搭配，点一下整套换——浅色 + 石油红 + 随包的蓝天白云背景（离线可用，不联网）。
+    SectionLabel("中石大特色主题")
+    SignatureThemeCard()
+    Spacer(Modifier.height(20.dp))
+
     // 明暗：三档并排，不再一人一行
     SectionLabel("明暗")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -745,6 +751,76 @@ private fun PhotoEntryCard(
  * 「页面背景」的唯一入口：左边一块当前背景的缩影，右边写名字 + 一个 ›。
  * 点进去是完整的预设主题板（浓郁 + 淡雅合在一起挑）。
  */
+@Composable
+private fun SignatureThemeCard() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val theme = AppearanceStore.theme.value
+    val accent = AppearanceStore.accent.value
+    val bg = AppearanceStore.background.value
+    val inUse = theme == AppearanceStore.LIGHT && accent == "diy:102:1.0" && bg.startsWith("mat:")
+    var msg by remember { mutableStateOf<String?>(null) }
+    val cover = remember {
+        runCatching {
+            ctx.assets.open("themes/portal_cover.jpg").use { ins ->
+                android.graphics.BitmapFactory.decodeStream(ins)?.asImageBitmap()
+            }
+        }.getOrNull()
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(C.card, RoundedCornerShape(14.dp))
+            .border(1.dp, C.line, RoundedCornerShape(14.dp))
+            .clickable {
+                if (inUse) return@clickable
+                scope.launch {
+                    msg = null
+                    val ok = withContext(Dispatchers.IO) {
+                        runCatching { top.ccbase.campus.ui.theme.AutoPortalTheme.applyNow(ctx) }.getOrDefault(false)
+                    }
+                    if (!ok) msg = "没套上：背景入库失败，再点一次"
+                }
+            }
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .width(64.dp)
+                .height(112.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .border(1.dp, C.lineHi, RoundedCornerShape(10.dp)),
+        ) {
+            if (cover != null) {
+                androidx.compose.foundation.Image(
+                    bitmap = cover,
+                    contentDescription = "中石大特色主题预览",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("融合门户", color = C.txt, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(3.dp))
+            Text("中石大特色 · 浅色 · 石油红 · 蓝天白云", color = C.txt3, fontSize = 11.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (inUse) "正在使用" else "点一下整套换（明暗、主色、背景一起变）",
+                color = if (inUse) C.green else C.violet,
+                fontSize = 11.5.sp,
+            )
+            msg?.let {
+                Spacer(Modifier.height(4.dp))
+                Text(it, color = C.red, fontSize = 11.sp)
+            }
+        }
+        if (inUse) Text("✓", color = C.green, fontSize = 18.sp)
+    }
+}
+
 @Composable
 private fun BgEntryCard(bg: String, dark: Boolean, onClick: () -> Unit) {
     val preset = if (bg.startsWith(BG_PRESET_PREFIX)) presetById(bg.removePrefix(BG_PRESET_PREFIX)) else null

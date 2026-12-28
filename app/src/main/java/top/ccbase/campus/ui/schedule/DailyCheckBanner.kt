@@ -85,9 +85,10 @@ fun DailyCheckBanner(ctx: Context, onUpdate: () -> Unit) {
     val longLogin = remember(tick, now, autoRev) { runCatching { top.ccbase.campus.school.SchoolSession.longLogin(ctx) }.getOrDefault(false) }
     val text = when {
         autoRunning -> "正在自动核对课表…"
+        // 失败优先于「今天已核对过」：上午手工核对过、下午自动续登失败时，别拿旧的成功把新失败盖住
+        autoFail != null -> autoFail.take(34) + " · 点右面更新"
         updated && longLogin -> "今天 $at 已核对课表 · 长期登录已开，进 App 自动核对"
         updated -> "今天 $at 已核对课表 · 学校临时调课不会自动同步"
-        autoFail != null -> autoFail.take(34) + " · 点右面更新"
         due -> "今天还没核对课表 · 点右面更新"
         else -> "课表每天要自己对一次 · 08:00 后可更新"
     }

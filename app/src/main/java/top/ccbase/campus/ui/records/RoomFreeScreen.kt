@@ -77,7 +77,11 @@ fun RoomFreeScreen(db: CampusDb, embedded: Boolean = false) {
         else -> RoomFree.ALL
     }
 
-    LaunchedEffect(week, day, slot, semesterStart) {
+    // 自动核对/自动续登跑完一次（revision 变）就重查：冷启动那一刻本机 cookie 可能还是过期的，
+    // 空教室先查到 302 报「还没登录」，等后台续登成功后自动再问一次，不用用户来回点
+    //（2026-12-28 用户：「教务 → 空教室 / 成绩 提示没登录」）。
+    val authRev = top.ccbase.campus.ui.AutoCheckState.revision
+    LaunchedEffect(week, day, slot, semesterStart, authRev) {
         if (semesterStart == null) return@LaunchedEffect
         loading = true
         error = null
@@ -86,7 +90,8 @@ fun RoomFreeScreen(db: CampusDb, embedded: Boolean = false) {
             loaded = true
         } catch (e: Exception) {
             rooms = emptyList()
-            error = e.message ?: "查询失败"
+            error = if (e is RoomFree.NoSession && top.ccbase.campus.ui.AutoCheckState.running)
+                "正在自动登录教务，稍等…" else e.message ?: "查询失败"
         } finally {
             loading = false
         }

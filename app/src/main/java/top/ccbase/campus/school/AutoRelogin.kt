@@ -40,8 +40,12 @@ object AutoRelogin {
     private const val TAG = "AutoRelogin"
     const val LOGIN_TIMEOUT_MS = 90_000L
 
-    /** 纯判据（可单测）：没有长期登录 / 没有门户账密时绝不自作主张去登。 */
-    fun shouldAttempt(longLogin: Boolean, hasPortalCred: Boolean): Boolean = longLogin && hasPortalCred
+    /**
+     * 纯判据（可单测）：没有长期登录 / 一个账密都没存时绝不自作主张去登。
+     * 3.5.5：门户账密或教务直登账密存了任意一份都算有（以前只认门户那份，只存过教务密码的人
+     * 永远续不上 —— 2026-12-28 用户「融合门户教务系统依然没有自动登录」）。
+     */
+    fun shouldAttempt(longLogin: Boolean, hasAnyCred: Boolean): Boolean = longLogin && hasAnyCred
 
     /**
      * 尝试自动续登。返回一句给人看的结果（调用方/记录里能看到）；
@@ -50,7 +54,12 @@ object AutoRelogin {
     suspend fun attempt(ctx: Context, db: CampusDb, timeoutMs: Long = LOGIN_TIMEOUT_MS): String? {
         val app = ctx.applicationContext
         val portal = runCatching { CredentialVault.load(app, CredentialVault.Realm.PORTAL) }.getOrNull()
-        if (!shouldAttempt(SchoolSession.longLogin(app), portal?.second?.isNotBlank() == true)) return null
+        val eamsCred = runCatching { CredentialVault.load(app, CredentialVault.Realm.EAMS) }.getOrNull()
+        val hasPortal = portal?.second?.isNotBlank() == true
+        val hasEams = eamsCred?.second?.isNotBlank() == true
+        if (!shouldAttempt(SchoolSession.longLogin(app), hasPortal || hasEams)) return null
+        // 有门户账密 → 走融合门户（默认）；只有教务账密 → 走备用入口「教务直登」
+        val usePortal = hasPortal
         val profile = SchoolRegistry.cupk
         val activity = AppForeground.currentActivity() ?: return null
         val gate = PageGate()
@@ -70,8 +79,9 @@ object AutoRelogin {
                         profile = profile,
                         onDiagnostic = { Log.d(TAG, it) },
                         onLegacyLoginPage = {
-                            // 被甩到老教务登录页 → 改道融合门户（一次，避免来回打转）
-                            if (!bounced) {
+                            // 被甩到老教务登录页 → 改道融合门户（一次，避免来回打转）。
+                            // 只有教务账密那次本来就走直登入口，不改道。
+                            if (usePortal && !bounced) {
                                 bounced = true
                                 v.loadUrl(SchoolEntry.startUrl(profile))
                             }
@@ -91,7 +101,9 @@ object AutoRelogin {
         }
 
         try {
-            withContext(Dispatchers.Main) { wv.loadUrl(SchoolEntry.startUrl(profile)) }
+            withContext(Dispatchers.Main) {
+                wv.loadUrl(if (usePortal) SchoolEntry.startUrl(profile) else profile.backupLoginUrl)
+            }
             val loggedIn = withContext(Dispatchers.Main) { awaitLogin(wv, profile, timeoutMs) }
             if (!loggedIn) {
                 val msg = "自动续登未完成：等了 ${timeoutMs / 1000} 秒还没登上" +

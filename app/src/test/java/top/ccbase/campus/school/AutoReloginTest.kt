@@ -16,10 +16,10 @@ class AutoReloginTest {
 
     @Test
     fun `没开长期登录或没存门户账密时绝不自作主张去登`() {
-        assertFalse(AutoRelogin.shouldAttempt(longLogin = false, hasPortalCred = true))
-        assertFalse(AutoRelogin.shouldAttempt(longLogin = true, hasPortalCred = false))
-        assertFalse(AutoRelogin.shouldAttempt(longLogin = false, hasPortalCred = false))
-        assertTrue(AutoRelogin.shouldAttempt(longLogin = true, hasPortalCred = true))
+        assertFalse(AutoRelogin.shouldAttempt(longLogin = false, hasAnyCred = true))
+        assertFalse(AutoRelogin.shouldAttempt(longLogin = true, hasAnyCred = false))
+        assertFalse(AutoRelogin.shouldAttempt(longLogin = false, hasAnyCred = false))
+        assertTrue(AutoRelogin.shouldAttempt(longLogin = true, hasAnyCred = true))
     }
 
     @Test
