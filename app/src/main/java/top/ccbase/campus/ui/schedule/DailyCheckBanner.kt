@@ -30,6 +30,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.delay
 import top.ccbase.campus.alarm.DailyTimetableCheck
+import top.ccbase.campus.ui.AutoCheckState
 import top.ccbase.campus.ui.theme.C
 import java.time.LocalDateTime
 
@@ -62,21 +63,31 @@ fun DailyCheckBanner(ctx: Context, onUpdate: () -> Unit) {
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
 
-    val now = remember(tick) { LocalDateTime.now() }
-    val updated = remember(tick, now) { DailyTimetableCheck.updatedToday(ctx, now) }
+    // 自动核对的即时状态（跑没跑 / 成没成）—— 2026-12-28：进来就显示进度，成功当帧翻「已核对」，
+    // 失败把原因摆出来；不再等 30 秒节拍，避免"明明跑了看着像没跑"。
+    val autoRev = AutoCheckState.revision
+    val autoRunning = AutoCheckState.running
+    val autoFail = AutoCheckState.lastFail
+
+    val now = remember(tick, autoRev) { LocalDateTime.now() }
+    val updated = remember(tick, now, autoRev) { DailyTimetableCheck.updatedToday(ctx, now) }
     // updatedAt 是 "2026-10-17T08:12:33"：只要时分，别在细带里塞秒
-    val at = remember(tick, now) { DailyTimetableCheck.updatedAt(ctx)?.substringAfter('T')?.take(5) }
-    val due = remember(tick, now) { DailyTimetableCheck.due(ctx, now) }
+    val at = remember(tick, now, autoRev) { DailyTimetableCheck.updatedAt(ctx)?.substringAfter('T')?.take(5) }
+    val due = remember(tick, now, autoRev) { DailyTimetableCheck.due(ctx, now) }
 
     val dot = when {
+        autoRunning -> C.violet
         updated -> C.green
+        autoFail != null -> C.red
         due -> C.amber
         else -> C.txt3
     }
-    val longLogin = remember(tick, now) { runCatching { top.ccbase.campus.school.SchoolSession.longLogin(ctx) }.getOrDefault(false) }
+    val longLogin = remember(tick, now, autoRev) { runCatching { top.ccbase.campus.school.SchoolSession.longLogin(ctx) }.getOrDefault(false) }
     val text = when {
+        autoRunning -> "正在自动核对课表…"
         updated && longLogin -> "今天 $at 已核对课表 · 长期登录已开，进 App 自动核对"
         updated -> "今天 $at 已核对课表 · 学校临时调课不会自动同步"
+        autoFail != null -> autoFail.take(34) + " · 点右面更新"
         due -> "今天还没核对课表 · 点右面更新"
         else -> "课表每天要自己对一次 · 08:00 后可更新"
     }

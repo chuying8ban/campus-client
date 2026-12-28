@@ -401,17 +401,36 @@ fun CampusShell(version: String, onLogin: () -> Unit) {
             val appNow = appCtx.applicationContext as CampusApplication
             // 开了长期登录：每次进 App / 回前台自动用本机会话刷一次教务课表（纯 HTTP，不弹登录页）。
             // 会话已过期（EamsAuthLost / 本机没会话）→ 交给 AutoRelogin 用不可见 WebView 自动续登。
-            val auto = runCatching {
-                top.ccbase.campus.school.AutoTimetableRefresh.refresh(appCtx, appNow.db)
-            }.getOrNull()
-            if (auto is top.ccbase.campus.school.AutoRefreshResult.Failed && auto.sessionExpired) {
-                val r = runCatching {
-                    top.ccbase.campus.school.AutoRelogin.attempt(appCtx, appNow.db)
+            // 全程写 AutoCheckState：顶部横幅立刻显示「正在自动核对…」/ 成功翻「已核对」/ 失败摆原因
+            //（2026-12-28 用户：「核对课表那块依然没修」—— 以前要等 30 秒节拍，看着像没跑）。
+            var fail: String? = null
+            AutoCheckState.start()
+            try {
+                val auto = runCatching {
+                    top.ccbase.campus.school.AutoTimetableRefresh.refresh(appCtx, appNow.db)
                 }.getOrNull()
-                // 自动续登没做（没存门户账密 / 没前台 Activity）→ 至少把「会话过期」记下来
-                if (r == null) {
-                    withContext(Dispatchers.IO) { runCatching { PlanApplier.recordCheck(appNow.db, auto.message) } }
+                when (auto) {
+                    is top.ccbase.campus.school.AutoRefreshResult.Failed -> {
+                        if (auto.sessionExpired) {
+                            val r = runCatching {
+                                top.ccbase.campus.school.AutoRelogin.attempt(appCtx, appNow.db)
+                            }.getOrNull()
+                            if (r == null) {
+                                // 自动续登没做（没存门户账密 / 没前台 Activity）→ 至少把「会话过期」记下来
+                                withContext(Dispatchers.IO) { runCatching { PlanApplier.recordCheck(appNow.db, auto.message) } }
+                                fail = auto.message
+                            } else {
+                                fail = if (r.startsWith("已自动续登")) null else r
+                            }
+                        } else {
+                            fail = auto.message
+                        }
+                    }
+                    is top.ccbase.campus.school.AutoRefreshResult.Updated -> fail = null
+                    else -> Unit
                 }
+            } finally {
+                AutoCheckState.finish(fail)
             }
             val t = withContext(Dispatchers.IO) { TokenStore.token(appCtx) } ?: return@launch
             try {

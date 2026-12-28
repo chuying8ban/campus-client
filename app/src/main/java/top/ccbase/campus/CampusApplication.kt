@@ -85,6 +85,12 @@ open class CampusApplication : Application() {
         // "主 looper 一直不空闲"（`AppNotIdleException`，2026-09-30 实见：全量跑时 11 条红、单类全绿）。
         // 读一次、之后纯内存，既省事也把这个测试环境陷阱消掉。
         runCatching { top.ccbase.campus.ui.theme.AppearanceStore.bind(this) }
+        // 3.5.4：升级后自动把默认主题切到「融合门户」（只做一次；用户自己改过外观就不抢）。
+        // 只在正式包做：debug 包（= 单测里的 Robolectric）跳过，否则每个测试类的 Application
+        // 都会解一张 1080×1920 的图入库，全量单测从 7 分钟拖成十几分钟还改掉测试的主题基线。
+        if (!BuildConfig.DEBUG) {
+            runCatching { top.ccbase.campus.ui.theme.AutoPortalTheme.maybeApply(this) }
+        }
         // 素材库自愈（2026-11-03 用户："每次更新已经下载的素材不要消失"）：
         // 升级/索引写坏/被清理工具动过之后，以磁盘上的素材文件为准把索引补回来，
         // 并把旧版单槽的 theme_media_* 并进库里。放后台线程，不挡首帧。
