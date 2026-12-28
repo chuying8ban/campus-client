@@ -40,7 +40,7 @@ object WidgetArt {
         val c = Canvas(bmp)
 
         // ① 竖直渐变：顶部比底色亮一点点（看得出"有光从上面来"），底部回到深色
-        val top = blend(base, accent, if (light) 0.05f else 0.16f, alphaKeep = 1f)
+        val top = blend(base, accent, if (light) 0.02f else 0.16f, alphaKeep = 1f)
         val bottom = blend(base, 0xFF000000.toInt(), if (light) 0.03f else 0.35f, alphaKeep = 1f)
         val body = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(0f, 0f, ww * 0.35f, hh.toFloat(), top, bottom, Shader.TileMode.CLAMP)
@@ -52,7 +52,7 @@ object WidgetArt {
         val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = RadialGradient(
                 ww * 0.12f, -hh * 0.15f, ww * 0.85f,
-                intArrayOf(withAlpha(accent, if (light) 0.28f else 0.42f), AColor.TRANSPARENT),
+                intArrayOf(withAlpha(accent, if (light) 0.10f else 0.42f), AColor.TRANSPARENT),
                 floatArrayOf(0f, 1f), Shader.TileMode.CLAMP,
             )
         }
@@ -90,7 +90,7 @@ object WidgetArt {
      * 而且纯色预置走的是 XML 里写死的 20dp —— 两条路各说各话，所以"有的主题圆、有的方"。
      * 现在位图和 XML 都对齐 25dp；只有矮格子（<125dp）按 20% 收一下，免得削成药丸。
      */
-    const val RADIUS_DP = 16f
+    const val RADIUS_DP = 14f
 
     fun radiusFor(h: Int, density: Float): Float {
         // 2026-10-20 用户看真机截图："这里的圆角太明显了，改小一点"。

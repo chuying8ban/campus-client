@@ -35,6 +35,7 @@ class CardShotTest {
         listOf(
             "aurora" to WidgetDyn.spec(DynPainter.Kind.AURORA, 0xFFA06BFF.toInt()),
             "default" to "default",
+            "cupk" to "cupk",
         ).forEach { (name, spec) ->
             val model = WidgetModel(
                 status = "正在上课",

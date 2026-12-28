@@ -739,6 +739,8 @@ class TodayWidgetProvider : AppWidgetProvider() {
                 }
             }
             rv.setTextViewText(R.id.widget_foot, model.footer)
+            // 3.5.8 重做：底部那行「点开看完整课表」删掉（用户嫌它孤零零像凑数），卡面只留有用信息
+            rv.setViewVisibility(R.id.widget_foot, View.GONE)
 
             // 尺寸自适应：RemoteViews 不能测量，只能按 launcher 报的格子尺寸算。
             // 不同 ROM 的格子差很多（MIUI 4×2≈155dp，原生 4×2≈170dp，某些桌面 2×2 只有 110dp），

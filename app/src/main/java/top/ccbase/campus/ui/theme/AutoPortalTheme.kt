@@ -51,6 +51,8 @@ object AutoPortalTheme {
         }
         AppearanceStore.setBgAlpha(app, 0.62f)   // 必须在 setBackground 之后（换类别会把浓淡重置回 50%）
         TextTint.set(app, TextTint.AUTO)
+        // 小组件那份字色也归零：以前单独挑过白字，浅底浅字糊成一片（2026-12-28 截图）
+        TextTint.setWidget(app, TextTint.AUTO)
         // 皮肤是全局的：桌面小组件一起换（用户 2026-12-28：「从 app 内部到小部件都要切换」）
         runCatching {
             top.ccbase.campus.widget.WidgetThemes.set(app, "cupk")
