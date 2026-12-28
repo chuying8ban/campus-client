@@ -10,6 +10,7 @@ package top.ccbase.campus.ui.me
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
@@ -87,8 +88,13 @@ class FeaturedThemesTest {
         }
         compose.waitForIdle()
         compose.onNodeWithText("海边").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText("背景没下下来，检查网络再点一次").assertIsDisplayed()
+        // 3.5.15：点击后套用跑在 Dispatchers.IO，waitForIdle 不跟踪 IO 线程 —— 机器忙时会抢在
+        // note 写回来之前 assert（闸门偶发红：FeaturedThemesTest 套用失败时把原因说出来）。
+        // 改成等那句失败原因真的出现在语义树里。
+        compose.waitUntil(8_000) {
+            compose.onAllNodesWithText("背景没下下来，检查网络再点一次")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test

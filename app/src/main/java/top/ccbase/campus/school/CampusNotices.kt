@@ -27,6 +27,10 @@ object CampusNotices {
         Source("jwb_xjgl", "学籍管理", "https://www.cupk.edu.cn/jwb/xjgl/tzgg/"),
         Source("jwb_jxyx", "教学运行", "https://www.cupk.edu.cn/jwb/jxyx/tzgg/"),
         Source("jwb_sjjx", "实践教学", "https://www.cupk.edu.cn/jwb/sjjx/tzgg/"),
+        // 2026-12-28 用户：学院官网也有不少通知（例：数理与人工智能学院 12-28 天梯赛通知）
+        Source("szxy", "数理与人工智能", "https://www.cupk.edu.cn/szxy/tzgg/"),
+        Source("gxy", "工学院", "https://www.cupk.edu.cn/gxy/tzgg/"),
+        Source("wlxy", "文理学院", "https://www.cupk.edu.cn/wlxy/tzgg/"),
     )
 
     /** 每页 10 条；默认翻 3 页（约 30 条/来源）。 */
@@ -37,6 +41,11 @@ object CampusNotices {
 
     private val itemRe = Regex(
         """<span class="SecondArticle__art--day">(\d{4})</span>[\s\S]{0,200}?<span class="SecondArticle__art--month">([^<]+)</span>[\s\S]{0,400}?<a class="SecondArticle__art--link" href="([^"]+)"[\s\S]{0,200}?<h3[^>]*>([\s\S]*?)</h3>"""
+    )
+
+    /** 学院站那套列表模板（middleArticle，跟 SecondArticle 字段名一样、类名前缀不同） */
+    private val itemRe3 = Regex(
+        """<span class="middleArticle__art--day">(\d{4})</span>[\s\S]{0,200}?<span class="middleArticle__art--month">([^<]+)</span>[\s\S]{0,400}?<a class="middleArticle__art--link" href="([^"]+)"[\s\S]{0,200}?<h3[^>]*>([\s\S]*?)</h3>"""
     )
 
     /** 教务部那套列表模板（middleNotice）：`<li class="middleNotice__notice--list"><a href title>…</a><span class="middleNotice--dates">日期</span>` */
@@ -68,6 +77,18 @@ object CampusNotices {
             if (title.isNotEmpty() && href.isNotEmpty()) {
                 val url = if (href.startsWith("http")) href else root + (if (href.startsWith("/")) href else "/$href")
                 out.add(NoticeItem(title, "$year-$md", url, source))
+            }
+        }
+        if (out.isEmpty()) {
+            itemRe3.findAll(html).forEach { m ->
+                val year = m.groupValues[1].trim()
+                val md = m.groupValues[2].trim()
+                val href = m.groupValues[3].trim()
+                val title = unescape(m.groupValues[4].replace(Regex("<[^>]+>"), " ")).replace(Regex("\\s+"), " ").trim()
+                if (title.isNotEmpty() && href.isNotEmpty()) {
+                    val url = if (href.startsWith("http")) href else root + (if (href.startsWith("/")) href else "/$href")
+                    out.add(NoticeItem(title, "$year-$md", url, source))
+                }
             }
         }
         if (out.isEmpty()) {

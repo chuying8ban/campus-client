@@ -1,10 +1,10 @@
 {
-  "version_code": 233,
-  "version_name": "3.5.13",
-  "url": "/updates/campus-3.5.13.apk",
-  "sha256": "1b3e707da79930dd83fdc088395633c1766484fdd77a3484ddce68f870f4ef14",
-  "size": 29802644,
+  "version_code": 235,
+  "version_name": "3.5.15",
+  "url": "/updates/campus-3.5.15.apk",
+  "sha256": "fb579832544cd6fab59b451841727eafa5da93cd55f39ea0ffbf920de180f7e1",
+  "size": 29802776,
   "notes": [
-    "修：自动续登后读课表报「找不到学期」，改成等页面就绪再读并重试"
+    "校园通知新增学院来源：数理与人工智能学院、工学院、文理学院的公告"
   ]
 }
