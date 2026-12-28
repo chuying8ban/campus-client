@@ -122,7 +122,13 @@ object CampusNotices {
     }
 
     /** 一个来源翻 [pages] 页（第 1 页是目录本身，之后 index_2.shtml / index_3.shtml …），按链接去重。 */
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<NoticeItem>>>()
+
     suspend fun fetch(src: Source, pages: Int = PAGES_PER_SOURCE): List<NoticeItem> = withContext(Dispatchers.IO) {
+        // 3.5.16：5 分钟内存缓存，切来切去不再每次重抓 3 页
+        cache[src.id]?.let { (at, list) ->
+            if (System.currentTimeMillis() - at < 5 * 60_000L) return@withContext list
+        }
         val all = LinkedHashMap<String, NoticeItem>()
         var lastErr: Exception? = null
         for (p in 1..pages.coerceAtLeast(1)) {
@@ -135,7 +141,9 @@ object CampusNotices {
             }
         }
         if (all.isEmpty() && lastErr != null) throw lastErr
-        all.values.toList()
+        val list = all.values.toList()
+        cache[src.id] = System.currentTimeMillis() to list
+        list
     }
 
     /** 通知正文（点开在 App 里看）：静态页 `c-right-detail__content` 块，失败返回 null（界面退回浏览器打开）。 */

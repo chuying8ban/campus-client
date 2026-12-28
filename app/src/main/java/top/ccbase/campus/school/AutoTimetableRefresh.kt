@@ -60,8 +60,16 @@ object AutoTimetableRefresh {
             // 顺手把考试 / 成绩单（含每门课明细与 GPA 排名）也刷一次：同样纯 HTTP，失败不影响课表。
             // 不加这一步，装了新版也得等用户手动点一次「更新课表」才看得到成绩明细。
             runCatching {
-                val harvest = c.fetchRecordsHarvest()
-                if (harvest != null) SchoolRecordsCache.save(db, harvest)
+                // 3.5.16：成绩/考试顺手刷新改成 6 小时一次 —— 每次回前台都刷 4 个接口 + 写库，
+                // 用久了发卡（用户反馈「越用越卡顿」）。手动点更新仍会立刻刷。
+                val sp = ctx.getSharedPreferences("auto_refresh", android.content.Context.MODE_PRIVATE)
+                val last = sp.getLong("records_at", 0L)
+                if (System.currentTimeMillis() - last > 6 * 3600_000L) {
+                    val harvest = c.fetchRecordsHarvest()
+                    if (harvest != null && SchoolRecordsCache.save(db, harvest)) {
+                        sp.edit().putLong("records_at", System.currentTimeMillis()).apply()
+                    }
+                }
             }
             // 顺手把会话再写一遍 400 天（教务可能在响应里换了 SESSION 值）
             runCatching { SchoolCookie.persistSession(SchoolRegistry.cupk, days = 400) }

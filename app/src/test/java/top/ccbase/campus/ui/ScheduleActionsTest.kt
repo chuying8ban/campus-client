@@ -18,14 +18,13 @@ import top.ccbase.campus.ui.theme.CampusTheme
 @Config(sdk=[34])
 class ScheduleActionsTest {
  @get:Rule val rule=createComposeRule()
- @Test fun `课表顶部更新编辑接线且没有刷新`() {
+ @Test fun `课表顶部不再有更新和编辑按钮`() {
+  // 2026-12-29 用户：「把课表里更新课表和编辑课表的按钮删了」
   val ctx=ApplicationProvider.getApplicationContext<Context>()
   val db=Room.inMemoryDatabaseBuilder(ctx,CampusDb::class.java).allowMainThreadQueries().build()
-  var update=0;var edit=0
-  rule.setContent {CampusTheme {ScheduleScreen(db,{update++},{edit++})}}
-  rule.onNodeWithText("更新课表").performClick()
-  rule.onNodeWithText("编辑课表").performClick()
-  assertEquals(1,update);assertEquals(1,edit)
+  rule.setContent {CampusTheme {ScheduleScreen(db)}}
+  rule.onNodeWithText("更新课表").assertDoesNotExist()
+  rule.onNodeWithText("编辑课表").assertDoesNotExist()
   rule.onNodeWithText("刷新").assertDoesNotExist()
  }
 }

@@ -39,6 +39,10 @@ object AutoRelogin {
 
     private const val TAG = "AutoRelogin"
     const val LOGIN_TIMEOUT_MS = 90_000L
+    /** 3.5.16：失败后 10 分钟内不重试；同一时刻只允许一次（隐藏 WebView 每次起都挺重）。 */
+    private const val MIN_INTERVAL_MS = 10 * 60_000L
+    @Volatile private var lastAttemptAt = 0L
+    @Volatile private var inFlight = false
 
     /**
      * 纯判据（可单测）：没有长期登录 / 一个账密都没存时绝不自作主张去登。
@@ -58,6 +62,10 @@ object AutoRelogin {
         val hasPortal = portal?.second?.isNotBlank() == true
         val hasEams = eamsCred?.second?.isNotBlank() == true
         if (!shouldAttempt(SchoolSession.longLogin(app), hasPortal || hasEams)) return null
+        val now = System.currentTimeMillis()
+        if (inFlight || now - lastAttemptAt < MIN_INTERVAL_MS) return null
+        inFlight = true
+        lastAttemptAt = now
         // 有门户账密 → 走融合门户（默认）；只有教务账密 → 走备用入口「教务直登」
         val usePortal = hasPortal
         val profile = SchoolRegistry.cupk
@@ -95,6 +103,7 @@ object AutoRelogin {
             }.onFailure { Log.w(TAG, "创建不可见 WebView 失败", it) }.getOrNull()
         }
         if (wv == null) {
+            inFlight = false
             val msg = "自动续登无法开始：创建后台登录页失败"
             record(db, msg)
             return msg
@@ -155,6 +164,7 @@ object AutoRelogin {
                 runCatching { wv.stopLoading() }
                 runCatching { wv.destroy() }
             }
+            inFlight = false
         }
     }
 

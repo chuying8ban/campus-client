@@ -58,13 +58,6 @@ fun ScheduleScreen(db: CampusDb, onUpdate: () -> Unit = {}, onEdit: () -> Unit =
     val collapsed by remember { derivedStateOf { scroll.value > 220 } }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = !collapsed,
-                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
-                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
-            ) {
-                ScheduleQuickActions(onUpdate = onUpdate, onEdit = onEdit)
-            }
             Box(Modifier.weight(1f)) {
                 ScheduleBody(db = db, scroll = scroll, onPickCourse = { pickedCourse = it })
             }
@@ -75,81 +68,8 @@ fun ScheduleScreen(db: CampusDb, onUpdate: () -> Unit = {}, onEdit: () -> Unit =
     }
 }
 
-/**
- * 课表页的两颗主操作（2026-10-18 用户："把这俩按钮重做一下，做好看一点"）。
- *
- * 旧版是 Material 的 TextButton —— 纯文字、无边界、挤在左上角，看起来像"两个可点的字"，
- * 和整页卡片风格也不搭。现在做成两颗等宽胶囊：主操作用紫色渐变+图标，次操作用卡片描边，
- * 一眼能分出主次；高度 42dp，两个按钮之间留 10dp，手指不会点错。
- */
-@Composable
-private fun ScheduleQuickActions(onUpdate: () -> Unit, onEdit: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        QuickPill(
-            icon = Icons.Filled.Refresh,
-            label = "更新课表",
-            primary = true,
-            modifier = Modifier.weight(1f),
-            onClick = onUpdate,
-        )
-        QuickPill(
-            icon = Icons.Filled.Edit,
-            label = "编辑课表",
-            primary = false,
-            modifier = Modifier.weight(1f),
-            onClick = onEdit,
-        )
-    }
-}
-
-@Composable
-private fun QuickPill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    primary: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(13.dp)
-    Row(
-        modifier
-            .height(42.dp)
-            .clip(shape)
-            .background(
-                if (primary) {
-                    androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        listOf(C.violet.copy(alpha = 0.26f), C.cyan.copy(alpha = 0.16f)),
-                    )
-                } else {
-                    androidx.compose.ui.graphics.SolidColor(C.card)
-                },
-            )
-            .border(1.dp, if (primary) C.violet.copy(alpha = 0.50f) else C.line, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        androidx.compose.material3.Icon(
-            icon,
-            contentDescription = null,
-            tint = if (primary) C.violet else C.txt2,
-            modifier = Modifier.size(15.dp),
-        )
-        Spacer(Modifier.width(7.dp))
-        Text(
-            label,
-            color = if (primary) C.violet else C.txt2,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
+// 3.5.16：课表页顶部那两颗「更新课表 / 编辑课表」按钮按用户要求删掉（2026-12-29）。
+// 更新走顶部横幅点一下 / 长期登录自动核对；编辑入口随之隐藏。
 
 @Composable
 private fun ScheduleBody(
