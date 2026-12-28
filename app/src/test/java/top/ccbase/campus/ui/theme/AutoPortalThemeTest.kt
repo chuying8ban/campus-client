@@ -1,5 +1,6 @@
 package top.ccbase.campus.ui.theme
 
+import androidx.compose.ui.graphics.luminance
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,9 +37,10 @@ class AutoPortalThemeTest {
         AutoPortalTheme.maybeApply(a)
 
         assertEquals("浅色", AppearanceStore.LIGHT, AppearanceStore.theme.value)
-        assertEquals("石油红", "diy:102:1.0", AppearanceStore.accent.value)
+        assertEquals("石油红", SKIN_CUPK, AppearanceStore.accent.value)
         assertTrue("背景要进素材库并套上", AppearanceStore.background.value.startsWith("mat:app:"))
         assertEquals(0.62f, AppearanceStore.bgAlpha.value, 0.001f)
+        assertEquals("桌面小组件也要跟着换", "cupk", top.ccbase.campus.widget.WidgetThemes.spec(a))
         assertTrue(a.getSharedPreferences("auto_theme", 0).getBoolean("portal_applied_v2", false))
 
         // 之后用户自己改主题，不再被抢回去
@@ -53,7 +55,21 @@ class AutoPortalThemeTest {
         reset(AppearanceStore.DARK, "preset:amber")
         AutoPortalTheme.maybeApply(a)
         assertEquals(AppearanceStore.LIGHT, AppearanceStore.theme.value)
-        assertEquals("diy:102:1.0", AppearanceStore.accent.value)
+        assertEquals(SKIN_CUPK, AppearanceStore.accent.value)
         assertTrue(AppearanceStore.background.value.startsWith("mat:app:"))
+    }
+
+    @Test
+    fun `中石大特色皮肤的语义色在浅底上对比度达标且主色是石油红`() {
+        val c = CupkPaletteLight
+        fun contrast(a: androidx.compose.ui.graphics.Color, b: androidx.compose.ui.graphics.Color): Double {
+            val la = a.luminance().toDouble(); val lb = b.luminance().toDouble()
+            val hi = maxOf(la, lb); val lo = minOf(la, lb)
+            return (hi + 0.05) / (lo + 0.05)
+        }
+        listOf(c.violet, c.cyan, c.magenta, c.amber, c.red, c.green).forEach {
+            assertTrue("对比度不足：$it", contrast(it, c.bg) >= 4.5)
+        }
+        assertEquals("主色是石油红", androidx.compose.ui.graphics.Color(0xFFB3261E), paletteWithAccent(LightPalette, SKIN_CUPK).violet)
     }
 }

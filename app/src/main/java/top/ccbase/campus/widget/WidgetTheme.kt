@@ -82,6 +82,12 @@ object WidgetThemes {
             dimColor = 0xFF6E6788.toInt(), accentColor = 0xFF6D28D9.toInt(),
         ),
         WidgetTheme("glass", "半透明", bgColor = 0x660B0910, accentColor = 0xFFA06BFF.toInt()),
+        // 中石大特色（3.5.6）：浅底 + 石油红主色，跟 App 内「融合门户」皮肤同一套
+        WidgetTheme(
+            "cupk", "中石大特色", bgColor = 0xF7F7F6FB.toInt(), light = true,
+            headColor = 0xFF1A1626.toInt(), bodyColor = 0xFF4A4460.toInt(),
+            dimColor = 0xFF6E6788.toInt(), accentColor = 0xFFB3261E.toInt(),
+        ),
     )
 
     /** 随包的图片主题（图在 res/drawable-nodpi/）。 */

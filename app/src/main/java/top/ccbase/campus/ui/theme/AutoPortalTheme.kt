@@ -42,7 +42,7 @@ object AutoPortalTheme {
             return false
         }
         AppearanceStore.setTheme(app, AppearanceStore.LIGHT)
-        AppearanceStore.setAccent(app, "diy:102:1.0")
+        AppearanceStore.setAccent(app, SKIN_CUPK)
         val r = runCatching { GalleryApply.apply(app, "background", "融合门户", bytes, "image/jpeg") }.getOrNull()
         if (r == null || !r.ok) {
             // 背景没进库：浅色 + 石油红已经切了，背景下次启动再试（不标完成）
@@ -51,6 +51,11 @@ object AutoPortalTheme {
         }
         AppearanceStore.setBgAlpha(app, 0.62f)   // 必须在 setBackground 之后（换类别会把浓淡重置回 50%）
         TextTint.set(app, TextTint.AUTO)
+        // 皮肤是全局的：桌面小组件一起换（用户 2026-12-28：「从 app 内部到小部件都要切换」）
+        runCatching {
+            top.ccbase.campus.widget.WidgetThemes.set(app, "cupk")
+            top.ccbase.campus.widget.TodayWidgetProvider.refresh(app)
+        }
         p?.edit()?.putBoolean(K_DONE, true)?.apply()
         return true
     }

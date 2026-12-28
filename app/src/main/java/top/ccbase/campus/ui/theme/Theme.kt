@@ -119,6 +119,31 @@ val LightPalette = CampusPalette(
 )
 
 /**
+ * 「中石大特色」皮肤（3.5.6）：不再靠色相旋转（旋转会把青转成紫、绿转成蓝，屏上残留一堆
+ * "像旧紫色主题"的颜色 —— 2026-12-28 用户：「主题切换不彻底，有些地方不统一」）。
+ * 直接给一套统一语义色：主色=石油红，辅助=门户蓝；浅底对比度按 ThemeTokenTest 口径 ≥4.5。
+ */
+const val SKIN_CUPK = "skin:cupk"
+
+val CupkPaletteLight = LightPalette.copy(
+    violet = Color(0xFFB3261E),
+    cyan = Color(0xFF1F56A7),
+    magenta = Color(0xFFB03A5B),
+    amber = Color(0xFFA85B00),
+    red = Color(0xFFC62828),
+    green = Color(0xFF15803D),
+)
+
+val CupkPaletteDark = DarkPalette.copy(
+    violet = Color(0xFFE4574C),
+    cyan = Color(0xFF6FA8E8),
+    magenta = Color(0xFFE07A9A),
+    amber = Color(0xFFD9A05B),
+    red = Color(0xFFEF6B6B),
+    green = Color(0xFF57D98A),
+)
+
+/**
  * 背景图之上那层遮罩的不透明度 —— **背景图那张图与文字之间垫的就是它**。
  *
  * 为什么要垫：`card/line` 本来就是半透明的（靠 alpha 表达"比底再亮一点"），

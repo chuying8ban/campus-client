@@ -758,7 +758,7 @@ private fun SignatureThemeCard() {
     val theme = AppearanceStore.theme.value
     val accent = AppearanceStore.accent.value
     val bg = AppearanceStore.background.value
-    val inUse = theme == AppearanceStore.LIGHT && accent == "diy:102:1.0" && bg.startsWith("mat:")
+    val inUse = theme == AppearanceStore.LIGHT && accent == top.ccbase.campus.ui.theme.SKIN_CUPK && bg.startsWith("mat:")
     var msg by remember { mutableStateOf<String?>(null) }
     val cover = remember {
         runCatching {

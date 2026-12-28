@@ -1055,13 +1055,16 @@ private suspend fun WebView.waitForGlobal(name: String, errorName: String, timeo
 private suspend fun WebView.navigateAndAwait(gate: PageGate, url: String, timeoutMs: Long = 30_000, profile: SchoolProfile = SchoolRegistry.cupk) {
     if (!profile.allows(url)) throw IllegalStateException("拒绝导航到非官方教务地址")
     val targetPath = android.net.Uri.parse(url).path.orEmpty()
-    if (profile.allows(this.url.orEmpty()) &&
-        android.net.Uri.parse(this.url).path == targetPath && gate.finishedUrl == this.url) return
+    // 3.5.6 修：WebView.url / gate.finishedUrl 可能是 null（刚登录完还在跳转、页面还没 commit），
+    // 直接 Uri.parse(null) 会抛 NPE「uriString」（用户看到的「自动续登后读取课表失败: uriString」）。
+    val curUrl = this.url.orEmpty()
+    if (profile.allows(curUrl) &&
+        android.net.Uri.parse(curUrl).path == targetPath && gate.finishedUrl == this.url) return
     val start = gate.finishedTick
     loadUrl(url)
     var waited = 0L
     while (waited < timeoutMs) {
-        val finishedPath = android.net.Uri.parse(gate.finishedUrl).path.orEmpty()
+        val finishedPath = android.net.Uri.parse(gate.finishedUrl.orEmpty()).path.orEmpty()
         val wantedPath = android.net.Uri.parse(url).path.orEmpty()
         if (gate.finishedTick > start && (finishedPath == wantedPath || finishedPath == "$wantedPath/")) return
         delay(150)

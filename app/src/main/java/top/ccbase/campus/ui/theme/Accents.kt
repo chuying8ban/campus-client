@@ -111,6 +111,8 @@ fun tintedBg(bg: Color, hue: Float, amount: Float, dark: Boolean): Color {
  */
 fun paletteWithAccent(base: CampusPalette, spec: String): CampusPalette {
     val dark = base.bg.luminance() <= 0.5f
+    // 中石大特色皮肤：直接用一整套统一语义色（不转色相，免得青→紫、绿→蓝的旧色残留）
+    if (spec == SKIN_CUPK) return if (dark) CupkPaletteDark else CupkPaletteLight
     val (hue, tint) = when {
         spec == AccentSpec.DEFAULT || spec.isBlank() -> return base
         AccentSpec.isDiy(spec) -> (AccentSpec.diyHue(spec) ?: return base) to AccentSpec.diyTint(spec)
