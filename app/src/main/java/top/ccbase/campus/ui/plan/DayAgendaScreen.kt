@@ -354,7 +354,7 @@ private fun PlanEditor(init: PlanEvent?, onDismiss: () -> Unit, onSave: (PlanEve
                             }
                         },
                     contentAlignment = Alignment.Center,
-                ) { Text("保存", color = Color(0xFF160F22), fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+                ) { Text("保存", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
             }
             Spacer(Modifier.height(8.dp))
         }

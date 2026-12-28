@@ -48,7 +48,9 @@ import top.ccbase.campus.ui.theme.C
  */
 @Composable
 fun UpdateNotesDialog(version: String, body: String, onDismiss: () -> Unit) {
-    val solid = Color(0xFF0B0910)              // App 的深色底
+    // 3.5.12 修：以前写死深色底 #0B0910 —— 浅色主题（融合门户皮肤）下弹窗还是黑卡，像没跟着换肤。
+    // 现在跟着当前色板的 bg 走：浅色主题就是浅底深字。
+    val solid = C.bg
     val card = C.card.compositeOver(solid)     // 实心卡，保留主题色相
 
     Dialog(
