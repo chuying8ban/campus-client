@@ -77,7 +77,9 @@ fun NoticesScreen(embedded: Boolean = true) {
             }
             val merged = lists.flatMap { it.getOrDefault(emptyList()) }
                 .sortedByDescending { it.date }
-            items = merged
+            // 时效性（2026-12-28 用户：「现在里面的通知太陈旧了」）：只留近 60 天的
+            val cutoff = java.time.LocalDate.now().minusDays(60).toString()
+            items = merged.filter { it.date >= cutoff }
             if (merged.isEmpty() && lists.any { it.isFailure }) {
                 error = lists.firstNotNullOfOrNull { it.exceptionOrNull()?.message } ?: "取不到通知"
             }
@@ -154,7 +156,7 @@ fun NoticesScreen(embedded: Boolean = true) {
                 }
                 item {
                     Text(
-                        "来源：中国石油大学（北京）克拉玛依校区官网 · 点一条看原文",
+                        "来源：中国石油大学（北京）克拉玛依校区官网 · 仅显示近 60 天 · 点一条看正文",
                         fontSize = 10.sp, color = C.txt3,
                         modifier = Modifier.padding(top = 6.dp),
                     )

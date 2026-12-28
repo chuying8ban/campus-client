@@ -41,7 +41,7 @@ object WidgetArt {
 
         // ① 竖直渐变：顶部比底色亮一点点（看得出"有光从上面来"），底部回到深色
         val top = blend(base, accent, if (light) 0.02f else 0.16f, alphaKeep = 1f)
-        val bottom = blend(base, 0xFF000000.toInt(), if (light) 0.03f else 0.35f, alphaKeep = 1f)
+        val bottom = blend(base, if (light) accent else 0xFF000000.toInt(), if (light) 0.03f else 0.35f, alphaKeep = 1f)
         val body = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(0f, 0f, ww * 0.35f, hh.toFloat(), top, bottom, Shader.TileMode.CLAMP)
         }

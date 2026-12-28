@@ -8,6 +8,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -530,6 +531,34 @@ private fun WidgetBlock(onOpenGallery: () -> Unit, onOpenFontLib: () -> Unit) {
         if (wSpec == WidgetThemes.DYNAMIC_SPEC) Text("✓", color = C.violet, fontSize = 12.sp)
     }
     Spacer(Modifier.height(10.dp))
+
+    // ---- 中石大特色（2026-12-28 用户：「把小组件那个特色主题放进小组件主题里」）----
+    val cupk = WidgetThemes.presets.firstOrNull { it.id == "cupk" }
+    if (cupk != null) {
+        Row(
+            Modifier.fillMaxWidth()
+                .background(if (wSpec == cupk.id) C.violet.copy(alpha = 0.14f) else C.card, RoundedCornerShape(12.dp))
+                .border(1.dp, if (wSpec == cupk.id) C.violet.copy(alpha = 0.5f) else C.line, RoundedCornerShape(12.dp))
+                .clickable {
+                    val err = WidgetThemes.apply(ctx, cupk.id)
+                    if (err == null) { wSpec = cupk.id; toast(ctx, "已应用：中石大特色") } else toast(ctx, err)
+                    TodayWidgetProvider.refresh(ctx)
+                }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.width(22.dp).height(22.dp).background(Color(0xFFF7FFFFFF), RoundedCornerShape(6.dp)).border(1.dp, C.lineHi, RoundedCornerShape(6.dp))) {
+                Box(Modifier.width(8.dp).height(8.dp).background(Color(0xFFB3261E), RoundedCornerShape(2.dp)).align(Alignment.Center))
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("中石大特色", fontSize = 13.sp, color = C.txt, fontWeight = FontWeight.Medium)
+                Text("白底深字 + 石油红，跟 App 里的融合门户主题同款", fontSize = 10.5.sp, color = C.txt3)
+            }
+            if (wSpec == cupk.id) Text("✓", color = C.violet, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+    }
 
     // ---- 纯色预置 ----
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

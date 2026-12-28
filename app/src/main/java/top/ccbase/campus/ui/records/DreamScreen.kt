@@ -3,6 +3,8 @@ package top.ccbase.campus.ui.records
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,6 +65,7 @@ fun DreamScreen(embedded: Boolean = true) {
     var detail by remember { mutableStateOf<FiveIdream.ActivityDetail?>(null) }
     var detailLoading by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(0) }   // 0 我的 / 1 可报名活动 / 2 活动记录
 
     LaunchedEffect(session, reload) {
         val s = session ?: return@LaunchedEffect
@@ -162,10 +165,50 @@ fun DreamScreen(embedded: Boolean = true) {
                     fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = C.txt,
                     modifier = Modifier.weight(1f),
                 )
+                // 退出登录放显眼处（2026-12-28 用户：放到显眼一点的地方）
+                Text(
+                    "退出登录", fontSize = 11.5.sp, color = C.red,
+                    modifier = Modifier
+                        .border(1.dp, C.red.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                        .clickable {
+                            FiveIdream.clearSession(ctx)
+                            home = null
+                            acts = emptyList()
+                            openActs = emptyList()
+                            session = null
+                        }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+                Spacer(Modifier.width(8.dp))
                 Text("刷新", fontSize = 11.5.sp, color = C.violet,
                     modifier = Modifier.clickable { if (!loading) reload++ }.padding(4.dp))
             }
         }
+        item {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    "我的" to 0,
+                    "可报名活动 ${openActs.size}" to 1,
+                    "活动记录 ${acts.size}" to 2,
+                ).forEach { (label, idx) ->
+                    val on = tab == idx
+                    Text(
+                        label, fontSize = 12.sp,
+                        color = if (on) C.violet else C.txt2,
+                        fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                        modifier = Modifier
+                            .background(if (on) C.violet.copy(alpha = 0.14f) else C.card, RoundedCornerShape(10.dp))
+                            .border(1.dp, if (on) C.violet.copy(alpha = 0.45f) else C.line, RoundedCornerShape(10.dp))
+                            .clickable { tab = idx }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+        if (tab == 0) {
         if (h != null) {
             item {
                 Column(
@@ -221,7 +264,9 @@ fun DreamScreen(embedded: Boolean = true) {
                 }
             }
         }
+        }
         error?.let { item { Text(it, color = C.red, fontSize = 12.sp) } }
+        if (tab == 2) {
         item {
             Text("活动记录（${acts.size}）", fontSize = 12.5.sp, color = C.txt2, fontWeight = FontWeight.Medium)
         }
@@ -255,6 +300,8 @@ fun DreamScreen(embedded: Boolean = true) {
                 }
             }
         }
+        }
+        if (tab == 1) {
         item {
             Text("可报名活动（${openActs.size}）", fontSize = 12.5.sp, color = C.txt2, fontWeight = FontWeight.Medium)
         }
@@ -303,17 +350,9 @@ fun DreamScreen(embedded: Boolean = true) {
                 }
             }
         }
+        }
         item {
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("数据读自到梦空间 App 接口（只读）", fontSize = 10.sp, color = C.txt3, modifier = Modifier.weight(1f))
-                Text("退出登录", fontSize = 11.sp, color = C.violet,
-                    modifier = Modifier.clickable {
-                        FiveIdream.clearSession(ctx)
-                        home = null
-                        acts = emptyList()
-                        session = null
-                    }.padding(4.dp))
-            }
+            Text("数据读自到梦空间 App 接口（只读）", fontSize = 10.sp, color = C.txt3)
         }
     }
 
