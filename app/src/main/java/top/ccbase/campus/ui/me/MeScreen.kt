@@ -315,8 +315,6 @@ fun MeScreen(
         Text("我的", fontSize = 24.sp, fontWeight = FontWeight.SemiBold,
              color = MaterialTheme.colorScheme.onBackground)
         Spacer(Modifier.height(4.dp))
-        Text("独立开发的校园助手 · 非学校官方产品", fontSize = 11.sp,
-             color = MeRowStyle.hintColor(MaterialTheme.colorScheme.onBackground))
 
         SectionTitle("账户")
         if (token == null) {
@@ -334,13 +332,9 @@ fun MeScreen(
         } else {
             KV("学号", sid)
             KV("姓名", name.ifBlank { "—" })
-            KV("课表来源", if (source == "remote") "你的教务系统" else "还没同步到你的课表")
             KV("上次更新", syncedAt?.take(16)?.replace("T", " ") ?: "还没更新过")
             // 「App 自己核对课表」的结果也摆出来：用户原话就是"不要用户自己发现错误"，
             // 那这件事有没有做成、上次是什么时候做的，界面就得看得见。
-            if (!autoCheck.isNullOrBlank()) {
-                KV("课表自检", autoCheck + (autoCheckAt?.take(16)?.replace("T", " ")?.let { "（$it）" } ?: ""))
-            }
             // 「App 自己查更新」的结果同样摆出来：作者通道的随机段被轮换、服务端清单 404，
             // 在界面上的表现都是"已是最新" —— 没有这一行，失效就无从发现（1.85 那轮踩过）。
             if (!updCheck.isNullOrBlank()) {

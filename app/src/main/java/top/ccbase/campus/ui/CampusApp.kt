@@ -399,6 +399,8 @@ fun CampusShell(version: String, onLogin: () -> Unit) {
         lastTtCheck = now
         scope.launch {
             val appNow = appCtx.applicationContext as CampusApplication
+            // 开了长期登录：每次进 App / 回前台自动用本机会话刷一次教务课表（纯 HTTP，不弹登录页）
+            runCatching { top.ccbase.campus.school.AutoTimetableRefresh.refresh(appCtx, appNow.db) }
             val t = withContext(Dispatchers.IO) { TokenStore.token(appCtx) } ?: return@launch
             try {
                 when (val r = withTimeout(60_000) {

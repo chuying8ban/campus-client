@@ -1,12 +1,10 @@
 {
-  "version_code": 210,
-  "version_name": "3.4.90",
-  "url": "/updates/campus-3.4.90.apk",
-  "sha256": "3b0eabbbceb284c323fb11b9be3809bddf032030c31d8287e242eac97aebedfc",
-  "size": 29416831,
+  "version_code": 222,
+  "version_name": "3.5.2",
+  "url": "/updates/campus-3.5.2.apk",
+  "sha256": "d1db87a844ad0a9f008d6c721370912d5926a3bd23dacb260d88b023ab314e52",
+  "size": 29433855,
   "notes": [
-    "成绩页新增「培养方案学分进度」：要求、已通过、在读、还差多少",
-    "新增「空教室」：选周次/星期/时段，查教务实时空闲教室",
-    "学分进度在「更新课表」时一起刷新，读不到不影响导课表"
+    "空教室分类默认收起成一行摘要，点「筛选」才展开"
   ]
 }

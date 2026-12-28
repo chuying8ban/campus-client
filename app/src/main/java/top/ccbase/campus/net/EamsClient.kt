@@ -57,6 +57,9 @@ class EamsClient(
     /** 供测试与诊断：当前会话有哪些 Cookie 名 */
     fun cookieNames(): Set<String> = cookies.keys.toSet()
 
+    /** 把本机 WebView 里已有的会话 cookie 灌进来（长期登录的自动刷新用，不走密码）。 */
+    fun useCookies(map: Map<String, String>) { cookies.clear(); cookies.putAll(map) }
+
     /** 教务把多个 Set-Cookie 折叠在一行（用逗号），得按 "名字=" 切，不能按逗号切完事。 */
     private fun absorbCookies(header: String?) {
         if (header.isNullOrBlank()) return

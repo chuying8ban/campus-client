@@ -1,6 +1,7 @@
 package top.ccbase.campus.ui.records
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +60,9 @@ fun RoomFreeScreen(db: CampusDb) {
     var error by remember { mutableStateOf<String?>(null) }
     var rooms by remember { mutableStateOf<List<FreeRoom>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
+    var bldFilter by remember { mutableStateOf<String?>(null) }   // null = 全部楼栋
+    var typeFilter by remember { mutableStateOf<String?>(null) }  // null = 全部类型
+    var catOpen by remember { mutableStateOf(false) }             // 分类卡默认收起
 
     LaunchedEffect(Unit) {
         semesterStart = withContext(Dispatchers.IO) { db.dao().metaGet("semester_start") } ?: "2026-08-31"
@@ -88,75 +92,170 @@ fun RoomFreeScreen(db: CampusDb) {
         }
     }
 
+    val buildings = remember(rooms) { rooms.map { it.building.ifBlank { "其他" } }.distinct().sorted() }
+    val roomTypes = remember(rooms) { rooms.map { it.roomType.trim() }.filter { it.isNotBlank() }.distinct().sorted() }
+    val shown = remember(rooms, bldFilter, typeFilter) {
+        rooms.filter {
+            (bldFilter == null || it.building.ifBlank { "其他" } == bldFilter) &&
+                (typeFilter == null || it.roomType.trim() == typeFilter)
+        }
+    }
+
     Column(Modifier.fillMaxSize().pageSurface) {
-        // 顶部留出悬浮「‹ 返回」的位置，和考试/成绩页一致
-        Row(
-            Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 44.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("空教室", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = C.txt)
+        Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 44.dp, bottom = 10.dp)) {
+            Text("空教室", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = C.txt)
+            Spacer(Modifier.height(3.dp))
+            Text("教务实时数据 · 选好周、星期和时段就能看哪些教室空着", fontSize = 11.5.sp, color = C.txt3)
         }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(horizontal = 22.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // 筛选卡
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 22.dp)
+                .background(C.card, RoundedCornerShape(16.dp))
+                .border(1.dp, C.line, RoundedCornerShape(16.dp))
+                .padding(horizontal = 12.dp, vertical = 12.dp),
         ) {
-            Chip("本周", weekOffset == 0) { weekOffset = 0 }
-            Chip("下周", weekOffset == 1) { weekOffset = 1 }
-            Spacer(Modifier.width(6.dp))
-            Chip("全天", slot == 0) { slot = 0 }
-            Chip("上午", slot == 1) { slot = 1 }
-            Chip("下午", slot == 2) { slot = 2 }
-            Chip("晚上", slot == 3) { slot = 3 }
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            for (d in 1..7) {
-                val label = when {
-                    d == today.dayOfWeek.value -> "今天"
-                    d == today.plusDays(1).dayOfWeek.value -> "明天"
-                    else -> "周" + "一二三四五六日"[d - 1]
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("周次", fontSize = 11.5.sp, color = C.txt3, modifier = Modifier.width(34.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip("本周", weekOffset == 0) { weekOffset = 0 }
+                    Chip("下周", weekOffset == 1) { weekOffset = 1 }
                 }
-                Chip(label, day == d, Modifier.weight(1f), compact = true) { day = d }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("时段", fontSize = 11.5.sp, color = C.txt3, modifier = Modifier.width(34.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip("全天", slot == 0) { slot = 0 }
+                    Chip("上午", slot == 1) { slot = 1 }
+                    Chip("下午", slot == 2) { slot = 2 }
+                    Chip("晚上", slot == 3) { slot = 3 }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (d in 1..7) {
+                    val label = when {
+                        d == today.dayOfWeek.value -> "今天"
+                        d == today.plusDays(1).dayOfWeek.value -> "明天"
+                        else -> "周" + "一二三四五六日"[d - 1]
+                    }
+                    Chip(label, day == d, Modifier.weight(1f), compact = true) { day = d }
+                }
             }
         }
+        // 分类卡：默认收起成一行摘要（太占位置，2026-12-27 用户要求），点一下展开楼栋/类型筛选
+        if (loaded && error == null && rooms.isNotEmpty() && (buildings.size > 1 || roomTypes.size > 1)) {
+            val summary = buildString {
+                append("楼栋：").append(bldFilter ?: "全部")
+                if (roomTypes.size > 1) append(" · 类型：").append(typeFilter ?: "全部")
+            }
+            Column(
+                Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 10.dp)
+                    .background(C.card, RoundedCornerShape(16.dp))
+                    .border(1.dp, C.line, RoundedCornerShape(16.dp))
+                    .clickable { catOpen = !catOpen }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("分类", fontSize = 11.5.sp, color = C.txt3)
+                    Spacer(Modifier.width(8.dp))
+                    Text(summary, fontSize = 12.5.sp, color = C.txt2, maxLines = 1,
+                        modifier = Modifier.weight(1f))
+                    Text(if (catOpen) "收起 ▴" else "筛选 ▾", fontSize = 11.5.sp, color = C.violet)
+                }
+                if (catOpen) {
+                    if (buildings.size > 1) {
+                        Spacer(Modifier.height(10.dp))
+                        Text("楼栋", fontSize = 11.5.sp, color = C.txt3)
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Chip("全部", bldFilter == null) { bldFilter = null }
+                            buildings.forEach { b -> Chip(b, bldFilter == b) { bldFilter = b } }
+                        }
+                    }
+                    if (roomTypes.size > 1) {
+                        Spacer(Modifier.height(10.dp))
+                        Text("教室类型", fontSize = 11.5.sp, color = C.txt3)
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Chip("全部", typeFilter == null) { typeFilter = null }
+                            roomTypes.forEach { t -> Chip(t, typeFilter == t) { typeFilter = t } }
+                        }
+                    }
+                }
+            }
+        }
+        // 结果概要
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "第 $week 周 · 周" + "一二三四五六日"[day - 1] + " · " +
-                    listOf("全天没课", "上午 1-5 节空", "下午 6-9 节空", "晚上 10-12 节空")[slot],
-                fontSize = 12.sp, color = C.txt2,
-            )
-            Spacer(Modifier.weight(1f))
-            if (!loading && error == null && loaded) {
-                Text("${rooms.size} 间", fontSize = 12.sp, color = C.txt2, style = Digits)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "第 $week 周 · 周" + "一二三四五六日"[day - 1] + " · " +
+                        listOf("全天没课", "上午 1-5 节空", "下午 6-9 节空", "晚上 10-12 节空")[slot],
+                    fontSize = 13.sp, color = C.txt, fontWeight = FontWeight.Medium,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    when {
+                        loading -> "正在查教务…"
+                        error != null -> "查询失败"
+                        loaded -> if (shown.isEmpty()) "这个时段没有符合条件的空教室" else "按楼栋分组 · 可用上面的楼栋/类型筛选"
+                        else -> " "
+                    },
+                    fontSize = 11.5.sp, color = if (error != null) C.red else C.txt3,
+                )
+            }
+            if (loaded && error == null) {
+                Text(
+                    "${shown.size} 间", fontSize = 12.sp, color = C.violet, style = Digits,
+                    modifier = Modifier.background(C.violet.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
             }
         }
         when {
-            loading -> Text("正在查教务…", fontSize = 13.sp, color = C.txt3, modifier = Modifier.padding(22.dp))
-            error != null -> Column(Modifier.padding(22.dp)) {
-                Text(error!!, fontSize = 13.sp, lineHeight = 20.sp, color = C.red)
+            loading -> Box(Modifier.fillMaxWidth().padding(top = 30.dp), contentAlignment = Alignment.Center) {
+                Text("正在查教务…", fontSize = 13.sp, color = C.txt3)
             }
-            loaded && rooms.isEmpty() -> Text("这个时段没有符合条件的空教室。", fontSize = 13.sp, color = C.txt3, modifier = Modifier.padding(22.dp))
+            error != null -> Column(
+                Modifier.fillMaxWidth().padding(horizontal = 22.dp)
+                    .background(C.card, RoundedCornerShape(14.dp))
+                    .border(1.dp, C.line, RoundedCornerShape(14.dp))
+                    .padding(14.dp),
+            ) {
+                Text(error!!, fontSize = 13.sp, lineHeight = 20.sp, color = C.red)
+                Spacer(Modifier.height(8.dp))
+                Text("可能还没登录教务：去「课表 → 更新课表」登录一下，再回来点这一栏。", fontSize = 11.5.sp, lineHeight = 18.sp, color = C.txt3)
+            }
+            loaded && shown.isEmpty() -> Box(
+                Modifier.fillMaxWidth().padding(top = 30.dp), contentAlignment = Alignment.Center,
+            ) {
+                Text("这个时段没有空教室，换个时段或换天试试。", fontSize = 13.sp, color = C.txt3)
+            }
             else -> {
-                val groups = rooms.groupBy { it.building.ifBlank { "其他" } }.toList().sortedBy { it.first }
+                val groups = shown.groupBy { it.building.ifBlank { "其他" } }.toList().sortedBy { it.first }
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     groups.forEach { (building, list) ->
                         item(key = "h-$building") {
                             Text(
                                 "$building · ${list.size} 间",
                                 fontSize = 12.sp, color = C.txt2, fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+                                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
                             )
                         }
-                        list.sortedBy { it.name }.forEach { r ->
+                        list.sortedWith(compareBy({ it.roomType }, { it.name })).forEach { r ->
                             item(key = "${building}-${r.name}-${r.roomType}") { RoomRow(r) }
                         }
                     }
@@ -169,7 +268,10 @@ fun RoomFreeScreen(db: CampusDb) {
 @Composable
 private fun RoomRow(r: FreeRoom) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        Modifier.fillMaxWidth()
+            .background(C.card, RoundedCornerShape(12.dp))
+            .border(1.dp, C.line, RoundedCornerShape(12.dp))
+            .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -180,9 +282,14 @@ private fun RoomRow(r: FreeRoom) {
             ).joinToString(" · ")
             if (sub.isNotBlank()) {
                 Spacer(Modifier.height(3.dp))
-                Text(sub, fontSize = 11.sp, color = C.txt3)
+                Text(sub, fontSize = 11.5.sp, color = C.txt3)
             }
         }
+        Text(
+            "空", fontSize = 11.5.sp, color = C.green, fontWeight = FontWeight.Medium,
+            modifier = Modifier.background(C.green.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+        )
     }
 }
 

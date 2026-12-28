@@ -95,8 +95,7 @@ class ScreenSmokeTest {
             rule.onAllNodesWithText("删除服务器上的旧教务密码", substring = true)
                 .fetchSemanticsNodes().isEmpty(),
         )
-        // 对外自称与免责
-        waitFor("非学校官方产品")
+        // 免责（页面副标题「非学校官方产品」2026-12-26 精简时去掉，改由底部免责声明承担）
         waitFor("不对数据准确性负责")
         // 监控按服务端给的 can_grab 显隐（公开版含监控，但入口只给拿得到 can_grab 的人）。
         // 这条用例是**未登录**状态 → can_grab = false，

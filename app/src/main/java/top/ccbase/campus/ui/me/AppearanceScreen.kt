@@ -1,5 +1,6 @@
 package top.ccbase.campus.ui.me
 
+import top.ccbase.campus.ui.today.WidgetInviteTop
 import android.content.Context
 
 import android.net.Uri
@@ -291,9 +292,7 @@ private fun AppThemePane(
     // 精选主题（2026-11-03 用户：「生成一套适配这个校园助手的主题…在主题页里加一个精选主题」）：
     // 一整套搭配放在最上面 —— 大部分人不想从色环上试，先给成品，再给细调。
     // 点一张卡＝明暗、强调色、背景、浓淡一次全换（ThemePacks.apply）。
-    SectionLabel("精选主题")
-    FeaturedThemesSection()
-    Spacer(Modifier.height(20.dp))
+    // 精选主题已删（2026-12-26 用户要求）
 
     // 明暗：三档并排，不再一人一行
     SectionLabel("明暗")
@@ -482,6 +481,8 @@ private fun WidgetPane(
         "这里改的只是桌面上那张卡的配色。App 里看到什么颜色跟它无关 —— 两边各存各的。",
         color = C.txt2, fontSize = 12.sp, lineHeight = 18.sp,
     )
+    // 邀请卡从「今日」页搬到这里（2026-12-26 用户要求）：桌面上还没有小组件时才出现，右上角 ✕ 可关掉
+    WidgetInviteTop()
     // 两个库都放在最上面（用户 2026-10-19："把桌面小控件的在线图库放到动态主题库那里去，往前放点方便用户看到"）。
     // 原来在线图库是下面一行小字按钮，翻半天才看到；现在并排两张卡，点一下就是整库。
     Spacer(Modifier.height(12.dp))

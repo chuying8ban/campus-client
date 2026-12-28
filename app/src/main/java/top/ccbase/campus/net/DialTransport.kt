@@ -163,6 +163,9 @@ class DialTransport(
      */
     private fun pickMode(url: String): Boolean {
         val host = hostOf(url)
+        // dl.ccbase.top（更新包快源，轻量机）必须带 SNI 走直连：被强行塞进「不带 SNI」那条路时
+        // 实测只有 ~0.3-0.5 MB/s，直连 3-4 MB/s（2026-12-26 用户：中石大那版下载最新版太慢）
+        if (host.equals("dl.ccbase.top", ignoreCase = true)) { store.put(host, false); return false }
         store.get(host)?.let { return it }
         val health = healthOf(url)
         val ok = { t: Transport -> try { t.call("GET", health, emptyMap(), null).code > 0 } catch (e: Exception) { false } }

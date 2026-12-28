@@ -141,7 +141,6 @@ fun TodayScreen(
         item { Head(v) }
 
         // 邀请卡放最上面：用户两次反馈"App 里没有那个提示"，页尾等于没放（2026-10-18）
-        item { WidgetInviteTop() }
 
         item { SectionTitle("今天", "${v.classes.size} 节课 · ${v.selfstudy.size} 项自习") }
 

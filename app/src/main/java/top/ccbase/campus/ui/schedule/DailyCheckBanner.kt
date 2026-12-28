@@ -73,7 +73,9 @@ fun DailyCheckBanner(ctx: Context, onUpdate: () -> Unit) {
         due -> C.amber
         else -> C.txt3
     }
+    val longLogin = remember(tick, now) { runCatching { top.ccbase.campus.school.SchoolSession.longLogin(ctx) }.getOrDefault(false) }
     val text = when {
+        updated && longLogin -> "今天 $at 已核对课表 · 长期登录已开，进 App 自动核对"
         updated -> "今天 $at 已核对课表 · 学校临时调课不会自动同步"
         due -> "今天还没核对课表 · 点右面更新"
         else -> "课表每天要自己对一次 · 08:00 后可更新"

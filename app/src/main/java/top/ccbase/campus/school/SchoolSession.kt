@@ -22,7 +22,13 @@ object SchoolSession {
   prefs(ctx).getBoolean("long_login_${profile.id}", false)
  fun setLongLogin(ctx: Context, enabled: Boolean, profile: SchoolProfile = SchoolRegistry.cupk) {
   prefs(ctx).edit().putBoolean("long_login_${profile.id}", enabled).commit()
-  if (enabled) setRemembered(ctx, true, profile)
+  if (enabled) {
+   setRemembered(ctx, true, profile)
+   // 打开长期登录的那一刻，把**已经在 CookieManager 里的会话**立刻改成 400 天持久 cookie。
+   // 不补这一步：以前登录过的会话还是「关掉 App 就没」的临时 cookie，下次进来
+   // 空教室 / 自动刷新全都报「还没登录教务」——2026-12-26 用户就是勾了长期登录还让它重登。
+   runCatching { top.ccbase.campus.school.SchoolCookie.persistSession(profile, days = 400) }
+  }
  }
  fun forget(ctx: Context, profile: SchoolProfile = SchoolRegistry.cupk) {
   val edit=prefs(ctx).edit().putBoolean("remember_${profile.id}", false).putBoolean("long_login_${profile.id}", false)

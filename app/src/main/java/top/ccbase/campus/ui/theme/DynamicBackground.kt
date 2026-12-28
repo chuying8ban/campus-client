@@ -96,8 +96,8 @@ private const val FRAME_MS = 0L
  *  - 之后一直保持降档，不再来回切（来回切本身就是抖动源）。
  */
 @Composable
-private fun rememberDynTime(vararg keys: Any?): Float {
-    var t by remember { mutableFloatStateOf(0f) }
+private fun rememberDynTime(vararg keys: Any?): androidx.compose.runtime.State<Float> {
+    val t = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(*keys) {
         var start = -1L
         var last = -1L
@@ -128,7 +128,8 @@ private fun rememberDynTime(vararg keys: Any?): Float {
                 }
                 if (now - last >= gapNs) {
                     last = now
-                    t = (now - start) / 1_000_000_000f
+                    // 注意：只写 State，不在组合里读 → 每帧只触发重绘，不重组
+                    t.floatValue = (now - start) / 1_000_000_000f
                 }
             }
         }
@@ -143,7 +144,7 @@ fun DynamicBackground(kind: DynKind, accent: Color, modifier: Modifier = Modifie
     val argb = accent.toArgb()
     Canvas(modifier.fillMaxSize()) {
         drawIntoCanvas { canvas ->
-            DynPainter.frame(canvas.nativeCanvas, kind, t, size.width, size.height, argb)
+            DynPainter.frame(canvas.nativeCanvas, kind, t.value, size.width, size.height, argb)
         }
     }
 }
@@ -178,7 +179,8 @@ fun DynamicPhotoBackground(
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
-        val phase = (t / 3.2f) * 2f * PI.toFloat()
+        val tv = t.value
+        val phase = (tv / 3.2f) * 2f * PI.toFloat()
         val zoom = 1.03f + 0.03f * sin(phase)
         val scale = maxOf(w / bitmap.width, h / bitmap.height) * zoom
         val dw = bitmap.width * scale
@@ -204,7 +206,7 @@ fun DynamicPhotoBackground(
                 WidgetFrames.ImgEffect.DRIFT -> DynKind.PETALS
             }
             drawIntoCanvas { canvas ->
-                DynPainter.particles(canvas.nativeCanvas, kind, t, w, h, argb, 0.6f)
+                DynPainter.particles(canvas.nativeCanvas, kind, tv, w, h, argb, 0.6f)
             }
         }
     }

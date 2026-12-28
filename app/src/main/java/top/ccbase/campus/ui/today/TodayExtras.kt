@@ -84,17 +84,29 @@ fun ExamStrip(db: CampusDb, onOpen: () -> Unit) {
  * 不用滚到底就能看见 —— 2026-10-18 用户两次反馈"App 里没有那个提示"，
  * 说明放在页尾等于没有。
  */
+private const val INVITE_PREF = "today_widget_invite"
+private const val INVITE_KEY = "dismissed"
+
+private fun inviteDismissed(ctx: android.content.Context): Boolean =
+    ctx.getSharedPreferences(INVITE_PREF, android.content.Context.MODE_PRIVATE).getBoolean(INVITE_KEY, false)
+
+private fun dismissInvite(ctx: android.content.Context) {
+    ctx.getSharedPreferences(INVITE_PREF, android.content.Context.MODE_PRIVATE).edit().putBoolean(INVITE_KEY, true).apply()
+}
+
 @Composable
 fun WidgetInviteTop() {
     val ctx = LocalContext.current
     var placed by remember { mutableIntStateOf(WidgetPin.placedCount(ctx)) }
+    var dismissed by remember { mutableStateOf(inviteDismissed(ctx)) }
     LifecycleResumeEffect(Unit) {
         placed = WidgetPin.placedCount(ctx)
         onPauseOrDispose { }
     }
-    if (placed > 0) return
+    if (placed > 0 || dismissed) return
     WidgetInviteCard(placed = 0, // 0 = 还没加过
-        onPinned = { placed = WidgetPin.placedCount(ctx) })
+        onPinned = { placed = WidgetPin.placedCount(ctx) },
+        onDismiss = { dismissInvite(ctx); dismissed = true })
 }
 
 /** 页尾状态行：已经加过时只留一句"桌面上已有 N 个"，不重复发邀请。 */
@@ -119,7 +131,7 @@ fun WidgetInviteBottom(onOpenTheme: () -> Unit = {}) {
 }
 
 @Composable
-private fun WidgetInviteCard(placed: Int, onPinned: () -> Unit) {
+private fun WidgetInviteCard(placed: Int, onPinned: () -> Unit, onDismiss: () -> Unit = {}) {
     val ctx = LocalContext.current
     var pinned by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf<String?>(null) }
@@ -131,7 +143,13 @@ private fun WidgetInviteCard(placed: Int, onPinned: () -> Unit) {
             .background(C.bgSoft, RoundedCornerShape(14.dp))
             .padding(14.dp),
     ) {
-        Text("把「今天的课」放到桌面", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.txt)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("把「今天的课」放到桌面", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.txt,
+                modifier = Modifier.weight(1f))
+            Text("✕", fontSize = 15.sp, color = C.txt3, modifier = Modifier
+                .clickable { onDismiss() }
+                .padding(start = 10.dp, top = 2.dp, bottom = 2.dp, end = 2.dp))
+        }
         Spacer(Modifier.height(5.dp))
         Text(
             "不用打开 App：桌面上那张小卡片直接显示正在上 / 下一节课和教室，每半小时自己刷新。",
