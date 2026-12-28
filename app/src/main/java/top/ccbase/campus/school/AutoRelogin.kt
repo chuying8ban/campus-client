@@ -116,6 +116,8 @@ object AutoRelogin {
                 runCatching { SchoolCookie.persistSession(profile, days = 400) }
             }
 
+            // 等页面落稳（登录跳转/课表页脚本渲染）再读，不然刚拿上 SESSION 时页面还没就绪
+            delay(900)
             val json = withContext(Dispatchers.Main) { wv.extractTimetableJson(gate, profile) }
             val arr = activitiesFrom(json) ?: throw IllegalStateException("课表解析失败")
             val r = withContext(Dispatchers.IO) { EamsLocalImport.import(db, arr.toString()) }

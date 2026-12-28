@@ -992,15 +992,31 @@ private const val EAMS_ERROR = "__EAMS_ERROR__"
  *      绝不把错误串当成课表 JSON 交出去。
  */
 internal suspend fun WebView.extractTimetableJson(gate: PageGate, profile: SchoolProfile = SchoolRegistry.cupk): String = withContext(Dispatchers.Main) {
-    navigateAndAwait(gate, profile.origin + profile.timetablePath, profile=profile)
+    val tableUrl = profile.origin + profile.timetablePath
+    navigateAndAwait(gate, tableUrl, profile = profile)
 
-    val semToken = decodeValue(evaluate(SchoolRegistry.adapter(profile).semesterScript))
-    if (semToken.startsWith(EAMS_ERROR)) {
-        throw IllegalStateException(semToken.removePrefix(EAMS_ERROR).trim().ifBlank { "学期信息没找到" })
+    // 3.5.13 修：自动续登后刚跳回教务、页面脚本还没就绪（或还在跳转），一次取学期就报
+    // 「自动续登后读取课表失败：找不到学期」（2026-12-28 用户截图）。改成最多试 10 次、
+    // 每次 600ms，中间强制重新导航两次 —— 等页面真正把 var semesters 渲染出来再读。
+    var sid: Int? = null
+    var lastErr = "学期信息没找到"
+    for (attempt in 0 until 10) {
+        val semToken = decodeValue(evaluate(SchoolRegistry.adapter(profile).semesterScript))
+        if (semToken.startsWith(EAMS_ERROR)) {
+            lastErr = semToken.removePrefix(EAMS_ERROR).trim().ifBlank { "学期信息没找到" }
+        } else {
+            sid = semToken.toIntOrNull()
+            if (sid == null) lastErr = "学期信息没找到"
+        }
+        if (sid != null) break
+        if (attempt == 2 || attempt == 5) {
+            runCatching { navigateAndAwait(gate, tableUrl, profile = profile, force = true) }
+        }
+        delay(600)
     }
-    val sid = semToken.toIntOrNull() ?: throw IllegalStateException("学期信息没找到")
+    val sidFinal = sid ?: throw IllegalStateException(lastErr)
 
-    val path = SchoolRegistry.adapter(profile).printDataPath(sid).replace("'", "%27")
+    val path = SchoolRegistry.adapter(profile).printDataPath(sidFinal).replace("'", "%27")
     evaluate(SchoolRegistry.adapter(profile).fetchScript(path))
 
     var waited = 0L
@@ -1052,13 +1068,19 @@ private suspend fun WebView.waitForGlobal(name: String, errorName: String, timeo
 }
 
 /** 导航到同一个官方 origin 的页面，并等 `onPageFinished` 触发。 */
-private suspend fun WebView.navigateAndAwait(gate: PageGate, url: String, timeoutMs: Long = 30_000, profile: SchoolProfile = SchoolRegistry.cupk) {
+private suspend fun WebView.navigateAndAwait(
+    gate: PageGate,
+    url: String,
+    timeoutMs: Long = 30_000,
+    profile: SchoolProfile = SchoolRegistry.cupk,
+    force: Boolean = false,
+) {
     if (!profile.allows(url)) throw IllegalStateException("拒绝导航到非官方教务地址")
     val targetPath = android.net.Uri.parse(url).path.orEmpty()
     // 3.5.6 修：WebView.url / gate.finishedUrl 可能是 null（刚登录完还在跳转、页面还没 commit），
     // 直接 Uri.parse(null) 会抛 NPE「uriString」（用户看到的「自动续登后读取课表失败: uriString」）。
     val curUrl = this.url.orEmpty()
-    if (profile.allows(curUrl) &&
+    if (!force && profile.allows(curUrl) &&
         android.net.Uri.parse(curUrl).path == targetPath && gate.finishedUrl == this.url) return
     val start = gate.finishedTick
     loadUrl(url)
