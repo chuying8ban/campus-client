@@ -71,7 +71,7 @@ object Links {
             val name = URLUtil.guessFileName(u, null, null).replace(Regex("""[^\w.\-一-鿿 ]"""), "_").take(100).ifBlank { "学习资料" }
             val req = DownloadManager.Request(Uri.parse(u)).apply {
                 setTitle(title?.take(80).orEmpty().ifBlank { name })
-                setDescription("校园助手学习库")
+                setDescription("石克郎助手学习库")
                 setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
                 setAllowedOverMetered(true); setAllowedOverRoaming(true)

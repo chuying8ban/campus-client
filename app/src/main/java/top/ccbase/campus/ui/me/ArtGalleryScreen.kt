@@ -624,7 +624,7 @@ fun ArtGalleryScreen(kind: String, target: String, onClose: () -> Unit) {
                             MediaNotify.start(
                                 ctx,
                                 if (item.animated) "正在保存动图到本机（关掉 App 也会继续）" else "正在保存图片到本机",
-                                "校园助手 · 素材下载",
+                                "石克郎助手 · 素材下载",
                             )
                             scope.launch {
                                 // 下载 → 自动进本地素材库 → 标成"正在用" → 套上（见 GalleryApply）
@@ -636,8 +636,8 @@ fun ArtGalleryScreen(kind: String, target: String, onClose: () -> Unit) {
                                             val pct = MediaJob.pct(item.id)
                                             MediaNotify.update(
                                                 ctx, pct,
-                                                if (pct >= 0) "校园助手 · 正在下载 $pct%"
-                                                else "校园助手 · 已下载 " + MediaJob.humanBytes(now),
+                                                if (pct >= 0) "石克郎助手 · 正在下载 $pct%"
+                                                else "石克郎助手 · 已下载 " + MediaJob.humanBytes(now),
                                             )
                                         }
                                     } else {

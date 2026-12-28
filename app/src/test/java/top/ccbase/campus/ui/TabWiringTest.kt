@@ -47,11 +47,20 @@ class TabWiringTest {
 
 
     @Test
-    fun `空教室 tab 必须接真实页面而不是空壳`() {
+    fun `教务 tab 必须接真实页面而且同时装空教室和成绩`() {
+        // 2026-12-28 用户口径：「在 app 底下加一个教务的板块，把空教室查询和成绩查询都放进去」。
         // 抢课页当年就是"页面测过了、入口没接线"，用户装上看到空壳。新 tab 一律照这条钉。
-        val i = branchLine("ROOMFREE")
-        assertTrue("CampusTab.ROOMFREE 没有分支 —— 点进去会看到'空壳'页", i >= 0)
-        assertTrue("ROOMFREE 分支里必须挂 RoomFreeScreen", src.lines()[i].contains("RoomFreeScreen"))
+        val i = branchLine("ACADEMIC")
+        assertTrue("CampusTab.ACADEMIC 没有分支 —— 点进去会看到'空壳'页", i >= 0)
+        assertTrue("ACADEMIC 分支里必须挂 AcademicScreen", src.lines()[i].contains("AcademicScreen"))
+        val ac = File("src/main/java/top/ccbase/campus/ui/records/AcademicScreen.kt").readText()
+        assertTrue("教务板块里必须有空教室", ac.contains("RoomFreeScreen("))
+        assertTrue("教务板块里必须有成绩", ac.contains("GradeScreen("))
+        // 旧的「空教室」独立 tab 与「成绩」次页入口都并进来了：不许留重复入口
+        assertTrue("CampusTab.ROOMFREE 已并进 ACADEMIC", !src.contains("CampusTab.ROOMFREE"))
+        assertTrue("CampusTab.GRADE 已并进 ACADEMIC", !src.contains("CampusTab.GRADE"))
+        val me = File("src/main/java/top/ccbase/campus/ui/me/MeScreen.kt").readText()
+        assertTrue("「我的」里不再留第二个成绩入口", !me.contains("onOpenGrade"))
     }
 
     @Test
@@ -67,11 +76,20 @@ class TabWiringTest {
     fun `所有真实 tab 的分支都要在 else 之前`() {
         val e = elseLine()
         assertTrue("找不到 else -> ShellScreen，这个测试需要跟着改", e >= 0)
-        listOf("TODAY", "SCHEDULE", "ROOMFREE", "ME").forEach { tab ->
+        listOf("TODAY", "SCHEDULE", "ACADEMIC", "ME").forEach { tab ->
             val i = branchLine(tab)
             assertTrue("$tab 没有分支", i >= 0)
             assertTrue("$tab 的分支落在 else 之后 → 是死代码，永远走不到（Kotlin 只给警告）", i < e)
         }
+    }
+
+    @Test
+    fun `学生手册入口在_我的_里并且走Links打开`() {
+        // 2026-12-28 用户给的在线文档：「本科阶段学生手册…找一个合适的地方放进去」。
+        val me = File("src/main/java/top/ccbase/campus/ui/me/MeScreen.kt").readText()
+        assertTrue(me.contains("https://www.kdocs.cn/l/cp5zBN3YXOlO"))
+        assertTrue(me.contains("本科生日常事务手册"))
+        assertTrue("手册外链必须走 Links.open，不许裸 ACTION_VIEW", me.contains("Links.open("))
     }
 
     @Test

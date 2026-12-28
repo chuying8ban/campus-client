@@ -342,7 +342,7 @@ fun WidgetDiagPanel(
         color = C.txt3, fontSize = 10.sp,
     )
     Text(
-        if (info.instances.isEmpty()) "桌面上还没有这个小组件 —— 长按桌面 → 添加小组件 → 校园助手"
+        if (info.instances.isEmpty()) "桌面上还没有这个小组件 —— 长按桌面 → 添加小组件 → 石克郎助手"
         else "桌面实例 " + info.instances.joinToString("，") { "#${it.id} ${it.wDp}×${it.hDp}dp" },
         color = if (info.instances.isEmpty()) C.amber else C.txt3, fontSize = 10.sp,
     )

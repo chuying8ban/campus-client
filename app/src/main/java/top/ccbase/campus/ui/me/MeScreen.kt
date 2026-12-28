@@ -43,6 +43,9 @@ import top.ccbase.campus.alarm.Rescheduler
 import top.ccbase.campus.ui.settings.NudgeStrip
 import top.ccbase.campus.update.UpdatePrefs
 
+/** 学生手册（数智学院 2026 级本科生日常事务手册）在线文档地址 —— 2026-12-28 用户提供。 */
+const val STUDENT_HANDBOOK_URL = "https://www.kdocs.cn/l/cp5zBN3YXOlO"
+
 /**
  * 「我的」—— 账户、密码、关于。
  *
@@ -145,8 +148,6 @@ fun MeScreen(
     onOpenFeedback: () -> Unit = {},
     /** 考试安排（导入课表时从教务顺带读回的快照） */
     onOpenExam: () -> Unit = {},
-    /** 成绩单（同上） */
-    onOpenGrade: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var token by remember { mutableStateOf(TokenStore.token(ctx)) }
@@ -385,16 +386,19 @@ fun MeScreen(
                 color = MeRowStyle.hintColor(MaterialTheme.colorScheme.onBackground),
             )
         }
-        // 考试 / 成绩：都是那次导入顺带读回来的快照，所以入口摆在学籍下面同一组里
+        // 考试安排留在这组里；成绩已经搬到底部「教务」标签（2026-12-28 用户口径），
+        // 同一件事不留两个入口。
         Action(
             "考试安排",
             "考试时间、考场、还有几天；更新课表时一起刷新",
             onClick = onOpenExam,
         )
+        // 本科生日常事务手册（2026-12-28 用户给的在线文档）：学校常用网站与日常事务都在这份里，
+        // 点开走 Custom Tabs（[Links.open]），不内嵌、不复制内容。
         Action(
-            "成绩",
-            "成绩单、平均绩点、已修学分；更新课表时一起刷新",
-            onClick = onOpenGrade,
+            "本科生日常事务手册",
+            "数智学院 2026 级 · 校区常用网站与日常事务（在线文档）",
+            onClick = { top.ccbase.campus.util.Links.open(ctx, STUDENT_HANDBOOK_URL) },
         )
 
         // 「建议与外观」提到「提醒」前面（用户口径 2026-09-30：「把提建议和外观放到提醒前面」）：

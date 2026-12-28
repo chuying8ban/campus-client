@@ -737,7 +737,7 @@ internal class SchoolCaptchaAutoFill(
 }
 
 @SuppressLint("SetJavaScriptEnabled")
-private fun configureSecureWebView(
+internal fun configureSecureWebView(
     wv: WebView,
     gate: PageGate,
     profile: SchoolProfile = SchoolRegistry.cupk,
@@ -991,7 +991,7 @@ private const val EAMS_ERROR = "__EAMS_ERROR__"
  *   ④ 等结果：HTTP 错 / 返回非 JSON（会话失效被重定向到登录页）都要如实报错，
  *      绝不把错误串当成课表 JSON 交出去。
  */
-private suspend fun WebView.extractTimetableJson(gate: PageGate, profile: SchoolProfile = SchoolRegistry.cupk): String = withContext(Dispatchers.Main) {
+internal suspend fun WebView.extractTimetableJson(gate: PageGate, profile: SchoolProfile = SchoolRegistry.cupk): String = withContext(Dispatchers.Main) {
     navigateAndAwait(gate, profile.origin + profile.timetablePath, profile=profile)
 
     val semToken = decodeValue(evaluate(SchoolRegistry.adapter(profile).semesterScript))
@@ -1021,19 +1021,19 @@ private suspend fun WebView.extractTimetableJson(gate: PageGate, profile: School
  *
  * 超时 20 秒、失败返回 null —— 绝不能因为读不到学籍而让导课表报错。
  */
-private suspend fun WebView.extractEamsProfile(): String? = withContext(Dispatchers.Main) {
+internal suspend fun WebView.extractEamsProfile(): String? = withContext(Dispatchers.Main) {
     evaluate(ShuweiExtraction.profileScript)
     waitForGlobal("__eamsProfile", "__eamsProfileError", 20_000)
 }
 
 /** 考试安排 + 成绩单：同一个 WebView、同一次会话里顺手读，失败不影响导课表。 */
-private suspend fun WebView.extractEamsRecords(): String? = withContext(Dispatchers.Main) {
+internal suspend fun WebView.extractEamsRecords(): String? = withContext(Dispatchers.Main) {
     evaluate(ShuweiExtraction.recordsScript)
     waitForGlobal("__eamsRecords", "__eamsRecordsError", 30_000)
 }
 
 /** 培养方案完成情况（学分进度）：同上，失败不影响导课表。 */
-private suspend fun WebView.extractEamsProgram(): String? = withContext(Dispatchers.Main) {
+internal suspend fun WebView.extractEamsProgram(): String? = withContext(Dispatchers.Main) {
     evaluate(SchoolProgramExtraction.script)
     waitForGlobal("__eamsProgram", "__eamsProgramError", 20_000)
 }

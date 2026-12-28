@@ -64,7 +64,7 @@ object UpdateNotify {
         val body = "当前 $currentName → v${m.versionName}$size。点开就能更新。"
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("校园助手有新版本 v${m.versionName}")
+            .setContentTitle("石克郎助手有新版本 v${m.versionName}")
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -98,7 +98,7 @@ object UpdateNotify {
         val body = "v${m.versionName} 已经在后台下好并校验过。打开 App 一下就装上了。"
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("校园助手 v${m.versionName} 已下好")
+            .setContentTitle("石克郎助手 v${m.versionName} 已下好")
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -138,7 +138,7 @@ object UpdateNotify {
         }
         val b = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("校园助手正在更新")
+            .setContentTitle("石克郎助手正在更新")
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)

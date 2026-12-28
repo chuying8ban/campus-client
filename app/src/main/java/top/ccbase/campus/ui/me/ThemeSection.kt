@@ -354,7 +354,7 @@ private fun WidgetBlock(onOpenGallery: () -> Unit, onOpenFontLib: () -> Unit) {
                 .border(1.dp, C.line, RoundedCornerShape(10.dp))
                 .clickable {
                     if (!WidgetPin.openShortcutPermission(ctx)) {
-                        pinMsg = "没找到权限页，去「设置 → 应用设置 → 校园助手 → 权限管理」允许桌面快捷方式"
+                        pinMsg = "没找到权限页，去「设置 → 应用设置 → 石克郎助手 → 权限管理」允许桌面快捷方式"
                     }
                 }
                 .padding(horizontal = 12.dp, vertical = 10.dp),

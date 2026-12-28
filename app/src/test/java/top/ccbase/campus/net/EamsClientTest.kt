@@ -150,4 +150,32 @@ class EamsClientTest {
         assertTrue(parsed.all { it.weekday in 1..7 && it.startUnit >= 1 && it.endUnit >= it.startUnit })
         assertTrue("要能看出爬到了什么", summarize(parsed).contains("门课"))
     }
+
+    @Test
+    fun `自动核对顺手刷成绩明细与GPA排名`() {
+        val t = Transport { _, u, _, _ ->
+            when {
+                u.endsWith("/student/for-std/exam-arrange") -> HttpReply(200,
+                    "<script>var studentExamList = [{\"courseName\":\"高等数学\",\"examTime\":\"2027-01-05(Tue) 09:00-11:00\",\"room\":\"A301\",\"examType\":\"闭卷\"}];</script>")
+                u.endsWith("/student/for-std/grade/sheet") -> HttpReply(200,
+                    "<script>var studentId = 34757;</script><script>var studentStageGrades = [{'courseName':'形势与政策','credits':2.0,'gp':4.2,'gaGrade':'92','passed':true,'published':true,'semesterId':82,'semesterName':'2026-2027学年秋季学期'}];</script>")
+                u.contains("/grade/sheet/info/34757") -> HttpReply(200,
+                    """{"semesterId2studentGrades":{"82":[{"courseName":"高等数学","credits":5.0,"gp":3.7,"gaGrade":"88","courseCode":"X1","courseProperty":"必修","courseType":"理论课","published":true,"passed":true,"semesterId":82,"semesterName":"2026-2027学年秋季学期"}]}}""")
+                u.endsWith("/get-gpa-rank-by-std/34757") -> HttpReply(200,
+                    """{"gpa":3.52,"rank":170,"majorStdCount":235,"rankRate":72.34,"adminclassRank":13,"adminclassStdCount":31,"adminclassRankRate":41.94}""")
+                else -> HttpReply(404, "nope")
+            }
+        }
+        val harvest = EamsClient(t).fetchRecordsHarvest()!!
+        val r = top.ccbase.campus.school.parseRecords(harvest)!!
+        assertEquals(1, r.exams.size)
+        assertEquals("A301", r.exams[0].room)
+        val math = r.grades.first { it.name == "高等数学" }
+        assertEquals("88", math.score)
+        assertEquals("X1", math.courseCode)
+        assertEquals("必修", math.courseProperty)
+        assertTrue(r.grades.any { it.name == "形势与政策" && it.stage })
+        assertEquals(3.52, r.gpaRank!!.gpa!!, 0.001)
+        assertEquals(170, r.gpaRank!!.rank)
+    }
 }

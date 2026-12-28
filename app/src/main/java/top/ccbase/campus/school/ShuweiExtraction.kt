@@ -93,6 +93,7 @@ val recordsScript = """
     (function(){
       window.__eamsRecords=null; window.__eamsRecordsError=null;
       var PAGES={exams:'/student/for-std/exam-arrange',grades:'/student/for-std/grade/sheet'};
+      var BS='/student/for-std/grade/sheet';
       function clean(s){ return (s||'').replace(/\s+/g,' ').trim(); }
       function harvest(html){
         var doc=new DOMParser().parseFromString(html,'text/html');
@@ -102,6 +103,15 @@ val recordsScript = """
           try{
             var arr=JSON.parse(m[2]);
             if(arr&&arr.length&&typeof arr[0]==='object') arrays.push({name:m[1],rows:arr.slice(0,300)});
+          }catch(e){}
+        }
+        // studentStageGrades 是单引号 JS 字面量，JSON.parse 认不了 —— 用页面自己的解析器取值
+        //（这是学校页面内联的数据，不是执行别处来的字符串）。
+        var ms=html.match(/var\s+studentStageGrades\s*=\s*(\[[\s\S]*?\])\s*;/);
+        if(ms){
+          try{
+            var st=new Function('return '+ms[1])();
+            if(st&&st.length) arrays.push({name:'studentStageGrades',rows:st.slice(0,300)});
           }catch(e){}
         }
         var ts=doc.querySelectorAll('table');
@@ -123,14 +133,36 @@ val recordsScript = """
         }
         return {arrays:arrays,tables:tables};
       }
-      var keys=Object.keys(PAGES), out={}, left=keys.length;
+      function jget(u){
+        return fetch(u,{credentials:'same-origin',headers:{'Accept':'application/json'}})
+          .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); });
+      }
+      // 成绩单的明细（课程代码/性质/类别/教学班/绩点/总评/是否通过）与 GPA 排名只在两个 JSON 接口里，
+      // 主页面 HTML 里只有阶段课。拿到 studentId 就把它们一并抓进来（失败不影响老 harvest）。
+      function gradesDetail(html){
+        var m=String(html||'').match(/var\s+studentId\s*=\s*(\d+)/);
+        if(!m) return Promise.resolve();
+        var sid=m[1];
+        return Promise.all([
+          jget(BS+'/info/'+sid+'?semester=').then(function(j){ out.gradeInfo=j; })
+            .catch(function(e){ out.gradeInfoError=String((e&&e.message)||e); }),
+          jget(BS+'/get-gpa-rank-by-std/'+sid).then(function(j){ out.gpaRank=j; })
+            .catch(function(e){ out.gpaRankError=String((e&&e.message)||e); })
+        ]);
+      }
+      var keys=Object.keys(PAGES), out={}, tasks=[];
       keys.forEach(function(k){
-        fetch(PAGES[k],{credentials:'same-origin',headers:{'Accept':'text/html'}})
+        tasks.push(fetch(PAGES[k],{credentials:'same-origin',headers:{'Accept':'text/html'}})
           .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); })
-          .then(function(t){ out[k]=harvest(t); })
-          .catch(function(e){ out[k]={arrays:[],tables:[],error:String((e&&e.message)||e)}; })
-          .then(function(){ if(--left===0) window.__eamsRecords=JSON.stringify(out); });
+          .then(function(t){
+            out[k]=harvest(t);
+            if(k==='grades') return gradesDetail(t);
+          })
+          .catch(function(e){ out[k]={arrays:[],tables:[],error:String((e&&e.message)||e)}; }));
       });
+      var left=tasks.length;
+      function done(){ if(--left===0) window.__eamsRecords=JSON.stringify(out); }
+      tasks.forEach(function(p){ p.then(done, done); });
     })()
 """.trimIndent()
 

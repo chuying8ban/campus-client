@@ -60,7 +60,7 @@ fun ExamScreen(db: CampusDb) {
 }
 
 @Composable
-fun GradeScreen(db: CampusDb) {
+fun GradeScreen(db: CampusDb, embedded: Boolean = false) {
     // 培养方案完成情况（学分进度）—— 跟成绩单同一趟从教务读回来，独立缓存
     var program by remember { mutableStateOf<SchoolProgram?>(null) }
     var programAt by remember { mutableStateOf<String?>(null) }
@@ -71,9 +71,9 @@ fun GradeScreen(db: CampusDb) {
         program = p
         programAt = t
     }
-    RecordsScaffold("成绩", db) { records, at ->
+    RecordsScaffold("成绩", db, embedded = embedded) { records, at ->
         val grades = records?.grades.orEmpty()
-        if (grades.isNotEmpty()) item { GradeSummary(records!!) }
+        if (records != null && (grades.isNotEmpty() || records.gpaRank != null)) item { GradeSummary(records) }
         program?.let { item { ProgramProgress(it, programAt) } }
         if (grades.isEmpty()) {
             item {
@@ -83,9 +83,26 @@ fun GradeScreen(db: CampusDb) {
                 )
             }
         } else {
-            items(grades) { g -> GradeRow(g) }
+            // 按学期分组：每学期一个标题，下面每门课一张明细卡（全部字段都摊开）。
+            grades.groupBy { it.semesterName?.takeIf { s -> s.isNotBlank() } ?: "其他学期" }
+                .forEach { (sem, list) ->
+                    item(key = "sem:$sem") { SemesterHeader(sem, list) }
+                    list.forEach { g -> item { GradeCard(g) } }
+                }
         }
         item { SourceNote(at) }
+    }
+}
+
+@Composable
+private fun SemesterHeader(name: String, list: List<GradeEntry>) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(name, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.txt2)
+        Spacer(Modifier.weight(1f))
+        Text("${list.size} 门", fontSize = 11.5.sp, color = C.txt3, style = Digits)
     }
 }
 
@@ -151,6 +168,7 @@ private fun ProgramProgress(p: SchoolProgram, at: String?) {
 private fun RecordsScaffold(
     title: String,
     db: CampusDb,
+    embedded: Boolean = false,
     content: androidx.compose.foundation.lazy.LazyListScope.(EamsRecords?, String?) -> Unit,
 ) {
     var records by remember { mutableStateOf<EamsRecords?>(null) }
@@ -166,13 +184,15 @@ private fun RecordsScaffold(
         loaded = true
     }
 
-    Column(Modifier.fillMaxSize().pageSurface) {
-        Row(
-            // top 从 26 提到 44：上面那条悬浮「‹ 返回」占着顶部，标题要让它
-            Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 44.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(title, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = C.txt)
+    Column(Modifier.fillMaxSize().let { if (embedded) it else it.pageSurface }) {
+        if (!embedded) {
+            Row(
+                // top 从 26 提到 44：上面那条悬浮「‹ 返回」占着顶部，标题要让它
+                Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 44.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(title, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = C.txt)
+            }
         }
         if (!loaded) {
             Text("正在读取…", color = C.txt3, fontSize = 13.sp, modifier = Modifier.padding(22.dp))
@@ -180,7 +200,10 @@ private fun RecordsScaffold(
         }
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(
+                start = 22.dp, end = 22.dp,
+                top = if (embedded) 6.dp else 0.dp, bottom = 28.dp,
+            ),
         ) {
             content(records, at)
         }
@@ -225,47 +248,129 @@ private fun ExamRow(e: ExamEntry, today: LocalDate) {
 
 @Composable
 private fun GradeSummary(records: EamsRecords) {
+    val r = records.gpaRank
     Column(
         Modifier.fillMaxWidth().padding(bottom = 10.dp)
             .background(C.card, RoundedCornerShape(14.dp)).padding(14.dp),
     ) {
         Text("${records.grades.size} 门课程", fontSize = 13.sp, color = C.txt2)
         Spacer(Modifier.height(6.dp))
-        Row {
-            records.averagePoint?.let {
+        if (r?.gpa != null) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("GPA " + String.format("%.2f", r.gpa), fontSize = 17.sp, color = C.txt, style = Digits)
+                if (records.totalCredits > 0) {
+                    Spacer(Modifier.width(14.dp))
+                    Text("已修 ${trimZeros(records.totalCredits)} 学分", fontSize = 13.sp, color = C.txt2, style = Digits)
+                }
+            }
+            r.rank?.let { rank ->
+                Spacer(Modifier.height(5.dp))
                 Text(
-                    "平均绩点 " + String.format("%.2f", it),
-                    fontSize = 14.sp, color = C.txt, style = Digits,
+                    "专业排名 ${rank}/${r.majorStdCount ?: "—"}" + rateText(r.rankRate),
+                    fontSize = 13.sp, color = C.txt2, style = Digits,
                 )
             }
-            if (records.totalCredits > 0) {
-                Spacer(Modifier.width(16.dp))
-                Text("已修 ${trimZeros(records.totalCredits)} 学分", fontSize = 14.sp, color = C.txt, style = Digits)
+            r.adminclassRank?.let { rank ->
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    "班级排名 ${rank}/${r.adminclassStdCount ?: "—"}" + rateText(r.adminclassRankRate),
+                    fontSize = 13.sp, color = C.txt2, style = Digits,
+                )
             }
+            Spacer(Modifier.height(6.dp))
+            Text("GPA 与排名读自教务「GPA及排名」", fontSize = 10.sp, color = C.txt3)
+        } else {
+            Row {
+                records.averagePoint?.let {
+                    Text(
+                        "平均绩点 " + String.format("%.2f", it),
+                        fontSize = 14.sp, color = C.txt, style = Digits,
+                    )
+                }
+                if (records.totalCredits > 0) {
+                    Spacer(Modifier.width(16.dp))
+                    Text("已修 ${trimZeros(records.totalCredits)} 学分", fontSize = 14.sp, color = C.txt, style = Digits)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("平均绩点按教务给的单科绩点直接平均（未按学分加权）", fontSize = 10.sp, color = C.txt3)
         }
-        Spacer(Modifier.height(6.dp))
-        Text("平均绩点按教务给的单科绩点直接平均（未按学分加权）", fontSize = 10.sp, color = C.txt3)
     }
 }
+
+private fun rateText(rate: Double?): String =
+    if (rate == null) "" else "（前 " + String.format("%.1f", rate) + "%）"
 
 private fun trimZeros(v: Double): String =
     if (v == Math.floor(v)) v.toInt().toString() else v.toString()
 
+private fun trimZerosStr(v: String): String = v.toDoubleOrNull()?.let { trimZeros(it) } ?: v
+
+/**
+ * 一门课的**完整明细**（2026-12-28 用户口径：「每门课的详细成绩都要显示」）：
+ * 课程名 / 成绩、性质·类别·学分·绩点、课程代码·教学班、修读班级、结课总成绩·是否通过·标注。
+ */
 @Composable
-private fun GradeRow(g: GradeEntry) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(g.name.orEmpty(), fontSize = 14.sp, color = C.txt)
-            val sub = listOfNotNull(
-                g.credits?.let { "$it 学分" },
-                g.point?.let { "绩点 $it" },
-            ).joinToString(" · ")
-            if (sub.isNotBlank()) {
-                Spacer(Modifier.height(3.dp))
-                Text(sub, fontSize = 11.sp, color = C.txt3)
+private fun GradeCard(g: GradeEntry) {
+    val failed = g.passed == false
+    val pending = g.published == false
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp)
+            .background(C.card, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(g.name.orEmpty(), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = C.txt,
+                modifier = Modifier.weight(1f))
+            if (g.stage) {
+                Text(
+                    "阶段课", fontSize = 10.sp, color = C.violet,
+                    modifier = Modifier.background(C.violet.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+                Spacer(Modifier.width(8.dp))
             }
+            Text(
+                when {
+                    pending -> "未公布"
+                    else -> g.score ?: "—"
+                },
+                fontSize = if (pending) 12.sp else 19.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (failed) C.red else C.txt,
+                style = Digits,
+            )
         }
-        Text(g.score ?: "—", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = C.txt, style = Digits)
+        val line2 = listOfNotNull(
+            g.courseProperty,
+            g.courseType,
+            g.credits?.let { trimZerosStr(it) + " 学分" },
+            g.point?.let { "绩点 $it" },
+        ).filter { it.isNotBlank() }
+        if (line2.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text(line2.joinToString(" · "), fontSize = 12.sp, color = C.txt2)
+        }
+        val line3 = listOfNotNull(
+            g.courseCode?.let { "课程代码 $it" },
+            g.lessonCode?.let { "教学班 $it" },
+        )
+        if (line3.isNotEmpty()) {
+            Spacer(Modifier.height(3.dp))
+            Text(line3.joinToString(" · "), fontSize = 11.sp, color = C.txt3)
+        }
+        g.lessonName?.takeIf { it.isNotBlank() }?.let {
+            Spacer(Modifier.height(2.dp))
+            Text("修读班级 $it", fontSize = 11.sp, color = C.txt3)
+        }
+        val line4 = listOfNotNull(
+            g.totalDetail,
+            when (g.passed) { true -> "已通过"; false -> "未通过"; null -> null },
+            g.note,
+        ).filter { it.isNotBlank() }
+        if (line4.isNotEmpty()) {
+            Spacer(Modifier.height(3.dp))
+            Text(line4.joinToString(" · "), fontSize = 11.sp, color = if (failed) C.red else C.txt3)
+        }
     }
 }
 

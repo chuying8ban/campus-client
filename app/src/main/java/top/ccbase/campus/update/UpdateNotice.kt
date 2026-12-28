@@ -89,7 +89,7 @@ object UpdateNotice {
         )
         val n = NotificationCompat.Builder(ctx, CH)
             .setSmallIcon(R.drawable.ic_stat_update)
-            .setContentTitle("校园助手已更新到 $version")
+            .setContentTitle("石克郎助手已更新到 $version")
             .setContentText(body.lineSequence().first())
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

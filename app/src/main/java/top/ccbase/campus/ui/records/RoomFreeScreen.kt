@@ -50,7 +50,7 @@ import top.ccbase.campus.ui.theme.pageSurface
  * 没登录过就提示去「课表 → 更新课表」。
  */
 @Composable
-fun RoomFreeScreen(db: CampusDb) {
+fun RoomFreeScreen(db: CampusDb, embedded: Boolean = false) {
     val today = remember { LocalDate.now() }
     var semesterStart by remember { mutableStateOf<String?>(null) }
     var weekOffset by remember { mutableIntStateOf(0) }              // 0 本周 · 1 下周
@@ -101,11 +101,15 @@ fun RoomFreeScreen(db: CampusDb) {
         }
     }
 
-    Column(Modifier.fillMaxSize().pageSurface) {
-        Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 44.dp, bottom = 10.dp)) {
-            Text("空教室", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = C.txt)
-            Spacer(Modifier.height(3.dp))
-            Text("教务实时数据 · 选好周、星期和时段就能看哪些教室空着", fontSize = 11.5.sp, color = C.txt3)
+    Column(Modifier.fillMaxSize().let { if (embedded) it else it.pageSurface }) {
+        if (!embedded) {
+            Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 44.dp, bottom = 10.dp)) {
+                Text("空教室", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = C.txt)
+                Spacer(Modifier.height(3.dp))
+                Text("教务实时数据 · 选好周、星期和时段就能看哪些教室空着", fontSize = 11.5.sp, color = C.txt3)
+            }
+        } else {
+            Spacer(Modifier.height(4.dp))
         }
         // 筛选卡
         Column(

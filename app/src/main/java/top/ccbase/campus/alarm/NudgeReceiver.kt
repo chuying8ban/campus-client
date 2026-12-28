@@ -24,7 +24,7 @@ import top.ccbase.campus.domain.fireRemind
 class NudgeReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        val title = intent.getStringExtra("title") ?: "校园"
+        val title = intent.getStringExtra("title") ?: "石克郎助手"
         val body = intent.getStringExtra("body").orEmpty()
         val atMs = intent.getLongExtra("at", 0L)
 

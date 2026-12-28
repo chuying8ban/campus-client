@@ -44,14 +44,41 @@ data class GradeEntry(
     val credits: String? = null,
     val point: String? = null,
     val score: String? = null,
+    // —— 3.5.3 起：成绩单 JSON（grade/sheet/info 与 studentStageGrades）里的明细字段 ——
+    // 以前只映射了上面 4 列，课程代码/性质/类别/教学班/是否通过全被丢掉了。
+    val courseCode: String? = null,
+    val courseProperty: String? = null,   // 必修 / 选修
+    val courseType: String? = null,       // 理论课（含实践）/ 集中性实践环节 …
+    val lessonCode: String? = null,
+    val lessonName: String? = null,       // 教学班（如「计算机类26-[4-6]班」）
+    val passed: Boolean? = null,
+    val published: Boolean? = null,       // false = 成绩还没公布
+    val semesterId: Int? = null,
+    val semesterName: String? = null,
+    val totalDetail: String? = null,      // 教务给的原文，如「结课总成绩:90」
+    val note: String? = null,             // fillAGrace：缓考等成绩标注
+    val stage: Boolean = false,           // 阶段课（成绩单页的「阶段课成绩」）
+)
+
+/** 教务「GPA 及排名」（`/for-std/grade/sheet/get-gpa-rank-by-std/<studentId>`）。 */
+@Serializable
+data class GpaRank(
+    val gpa: Double? = null,
+    val rank: Int? = null,                // 专业排名
+    val majorStdCount: Int? = null,
+    val rankRate: Double? = null,         // 教务给的百分比（前 N%）
+    val adminclassRank: Int? = null,      // 班级排名
+    val adminclassStdCount: Int? = null,
+    val adminclassRankRate: Double? = null,
 )
 
 @Serializable
 data class EamsRecords(
     val exams: List<ExamEntry> = emptyList(),
     val grades: List<GradeEntry> = emptyList(),
+    val gpaRank: GpaRank? = null,
 ) {
-    val isEmpty: Boolean get() = exams.isEmpty() && grades.isEmpty()
+    val isEmpty: Boolean get() = exams.isEmpty() && grades.isEmpty() && gpaRank?.gpa == null
 
     /** 未加权 GPA（有绩点的课才算）—— 教务自己的"GPA及排名"要另一条接口，这里只给本地估算。 */
     val averagePoint: Double?
@@ -122,30 +149,145 @@ fun parseRecords(harvest: String?): EamsRecords? {
         .distinctBy { listOf(it.name, it.time, it.room).joinToString("|") }
         .sortedWith(compareBy({ it.date ?: LocalDate.MAX }, { it.time.orEmpty() }))
 
-    val grades = rowsOf(root["grades"])
-        .mapNotNull { row ->
-            val name = row.str("courseName", "course", "name", "courseNameZh")
-            if (name == null) return@mapNotNull null
-            GradeEntry(
-                name = name,
-                credits = row.str("credits", "credit", "courseCredits"),
-                point = row.str("gradePoint", "point", "gp", "gpa"),
-                score = row.str("score", "grade", "finalScore", "totalScore"),
-            )
-        }
-        .distinctBy { it.name }
+    // 成绩：优先用 grade/sheet/info 的 JSON（全字段：课程代码/性质/类别/教学班/学分/绩点/总评/通过否），
+    // 没有它（老 harvest / 接口抽风）才退回「页面数组 + 表格」的老路。
+    val detailed = parseGradeInfo(root["gradeInfo"] as? JsonObject)
+    val stage = stageGrades(root["grades"])
+    val legacy = rowsOf(root["grades"], skipArrays = setOf("studentStageGrades"))
+        .mapNotNull { row -> gradeFrom(row) }
+    val grades = ((if (detailed.isNotEmpty()) detailed else legacy) + stage)
+        .distinctBy { listOf(it.name, it.semesterId, it.lessonCode, it.courseCode) }
+        .sortedBy { it.semesterId ?: Int.MAX_VALUE }
 
-    if (exams.isEmpty() && grades.isEmpty()) return null
-    return EamsRecords(exams = exams, grades = grades)
+    val gpa = parseGpaRank(root["gpaRank"] as? JsonObject)
+
+    if (exams.isEmpty() && grades.isEmpty() && gpa?.gpa == null) return null
+    return EamsRecords(exams = exams, grades = grades, gpaRank = gpa)
+}
+
+/** 把一行（JSON 对象）按字段名映射成 [GradeEntry]；名字都没有的行不要。 */
+private fun gradeFrom(row: JsonObject, semiKey: String? = null, stage: Boolean = false): GradeEntry? {
+    val name = row.str("courseName", "course", "name", "courseNameZh") ?: return null
+    return GradeEntry(
+        name = name,
+        credits = row.str("credits", "credit", "courseCredits"),
+        point = row.str("gp", "gradePoint", "point", "gpa"),
+        score = row.str("gaGrade", "score", "grade", "finalScore", "totalScore"),
+        courseCode = row.str("courseCode"),
+        courseProperty = row.str("courseProperty"),
+        courseType = row.str("courseType"),
+        lessonCode = row.str("lessonCode"),
+        lessonName = row.str("lessonName"),
+        passed = row.bool("passed"),
+        published = row.bool("published"),
+        semesterId = row.str("semesterId")?.toIntOrNull() ?: semiKey?.toIntOrNull(),
+        semesterName = row.str("semesterName"),
+        totalDetail = row.str("gradeTotalDetail"),
+        note = row.str("fillAGrace"),
+        stage = stage,
+    )
+}
+
+/**
+ * 成绩单 JSON：`{"semesterId2studentGrades":{"82":[{...课程...}, …]}, …}`。
+ * 映射键是学期 id（字符串），没学期 id 的条目才退回键本身。
+ */
+private fun parseGradeInfo(info: JsonObject?): List<GradeEntry> {
+    val map = info?.get("semesterId2studentGrades") as? JsonObject ?: return emptyList()
+    val out = ArrayList<GradeEntry>()
+    for ((semId, arrEl) in map) {
+        val arr = arrEl as? JsonArray ?: continue
+        arr.forEach { el ->
+            val row = el as? JsonObject ?: return@forEach
+            gradeFrom(row, semiKey = semId)?.let { out.add(it) }
+        }
+    }
+    return out
+}
+
+/** 阶段课成绩（成绩单页内联的 `var studentStageGrades = [...]`，JS 单引号字面量）。 */
+private fun stageGrades(page: JsonElement?): List<GradeEntry> {
+    val obj = page as? JsonObject ?: return emptyList()
+    val out = ArrayList<GradeEntry>()
+    (obj["arrays"] as? JsonArray)?.forEach { el ->
+        val arr = el as? JsonObject ?: return@forEach
+        if ((arr["name"] as? JsonPrimitive)?.content != "studentStageGrades") return@forEach
+        (arr["rows"] as? JsonArray)?.forEach { r ->
+            (r as? JsonObject)?.let { gradeFrom(it, stage = true) }?.let { out.add(it) }
+        }
+    }
+    return out
+}
+
+private fun parseGpaRank(o: JsonObject?): GpaRank? {
+    if (o == null) return null
+    fun d(k: String) = (o[k] as? JsonPrimitive)?.content?.toDoubleOrNull()
+    fun i(k: String) = (o[k] as? JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
+    val r = GpaRank(
+        gpa = d("gpa"),
+        rank = i("rank"),
+        majorStdCount = i("majorStdCount"),
+        rankRate = d("rankRate"),
+        adminclassRank = i("adminclassRank"),
+        adminclassStdCount = i("adminclassStdCount"),
+        adminclassRankRate = d("adminclassRankRate"),
+    )
+    return if (r.gpa == null && r.rank == null && r.adminclassRank == null) null else r
+}
+
+private fun JsonObject.bool(vararg keys: String): Boolean? {
+    for (k in keys) {
+        val s = (this[k] as? JsonPrimitive)?.content?.trim()?.lowercase() ?: continue
+        if (s == "true" || s == "1") return true
+        if (s == "false" || s == "0") return false
+    }
+    return null
+}
+
+/**
+ * 把学校页面内联的 JS 数组字面量（单引号字符串、`\'` 转义）改成合法 JSON 文本。
+ *
+ * 为什么要它：成绩单页的 `var studentStageGrades = [{...}]` 是 JS 字面量不是 JSON
+ * （JSON.parse 会失败），而长期登录那条自动核对链路走纯 HTTP、没有 WebView 的 JS 引擎可用。
+ * 转不了就返回 null —— 调用方当"这块没取到"，绝不把半截垃圾交给解析器。
+ */
+internal fun jsLiteralToJson(raw: String): String? {
+    val sb = StringBuilder(raw.length + 16)
+    var i = 0
+    var quote: Char? = null
+    while (i < raw.length) {
+        val c = raw[i]
+        if (quote == null) {
+            if (c == '\'' || c == '"') { quote = c; sb.append('"') } else sb.append(c)
+            i++
+            continue
+        }
+        if (c == '\\' && i + 1 < raw.length) {
+            val n = raw[i + 1]
+            // JS 单引号串里的 \' 在 JSON 里不需要转义；其余转义（\" \/ \uXXXX …）JSON 都认
+            if (n == '\'') sb.append('\'') else sb.append('\\').append(n)
+            i += 2
+            continue
+        }
+        if (c == quote) { sb.append('"'); quote = null; i++; continue }
+        if (c == '"') { sb.append("\\\""); i++; continue }
+        if (c == '\n' || c == '\r') return null
+        sb.append(c)
+        i++
+    }
+    if (quote != null) return null
+    return sb.toString()
 }
 
 /** 一页 harvest 里的所有"行"，数组对象与表格行统一成 Map。 */
-private fun rowsOf(page: JsonElement?): List<JsonObject> {
+private fun rowsOf(page: JsonElement?, skipArrays: Set<String> = emptySet()): List<JsonObject> {
     val obj = page as? JsonObject ?: return emptyList()
     val out = ArrayList<JsonObject>()
 
     (obj["arrays"] as? JsonArray)?.forEach { el ->
-        val arr = (el as? JsonObject)?.get("rows") as? JsonArray ?: return@forEach
+        val o = el as? JsonObject ?: return@forEach
+        if ((o["name"] as? JsonPrimitive)?.content in skipArrays) return@forEach
+        val arr = o["rows"] as? JsonArray ?: return@forEach
         arr.forEach { r -> (r as? JsonObject)?.let { out.add(it) } }
     }
 

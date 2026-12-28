@@ -116,7 +116,7 @@ object ArtRepo {
                 tags = tags,
                 url = absUrl(file),
                 thumbUrl = absUrl(thumb),
-                author = o.optString("author").ifBlank { "校园助手" },
+                author = o.optString("author").ifBlank { "石克郎助手" },
                 license = o.optString("license").ifBlank { "原创生成" },
                 kind = o.optString("kind").ifBlank { "illustration" },
                 orient = o.optString("orient").ifBlank { "landscape" },

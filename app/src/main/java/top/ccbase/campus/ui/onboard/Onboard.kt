@@ -112,7 +112,7 @@ fun WelcomeScreen(onStart: () -> Unit, onSkip: () -> Unit) {
         Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 40.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("校园", fontSize = 34.sp, fontWeight = FontWeight.SemiBold,
+        Text("石克郎助手", fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
              color = MaterialTheme.colorScheme.onBackground)
         Spacer(Modifier.height(10.dp))
         Text(
@@ -128,7 +128,7 @@ fun WelcomeScreen(onStart: () -> Unit, onSkip: () -> Unit) {
         }
         Spacer(Modifier.height(20.dp))
         Text(
-            "独立开发的校园助手 · 非学校官方产品\n仅支持中石大克校区本科教务课表导入",
+            "独立开发的石克郎助手 · 非学校官方产品\n仅支持中石大克校区本科教务课表导入",
             fontSize = 11.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f),
         )
     }

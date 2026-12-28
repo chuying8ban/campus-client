@@ -225,7 +225,7 @@ class ScreenSmokeTest {
             rule.onAllNodesWithText("先看看演示内容，不登录").fetchSemanticsNodes().isEmpty()
         )
         // 对外自称与免责声明必须在场
-        waitFor("独立开发的校园助手")
+        waitFor("独立开发的石克郎助手")
     }
 
     @Test

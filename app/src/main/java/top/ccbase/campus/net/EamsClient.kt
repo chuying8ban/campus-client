@@ -144,6 +144,49 @@ class EamsClient(
     }
 
     /**
+     * 考试 + 成绩的 harvest JSON（结构与 WebView 里 [top.ccbase.campus.school.ShuweiExtraction.recordsScript]
+     * 交出来的那份一致）：考试页内联 `studentExamList`、成绩单页内联 `studentStageGrades`、
+     * 成绩单全字段在 `/for-std/grade/sheet/info/<sid>`、GPA 与排名在 `get-gpa-rank-by-std/<sid>`。
+     *
+     * 给长期登录的自动核对顺手刷成绩用（纯 HTTP，不开 WebView）。任何一块拿不到都只是少那一块，
+     * 不抛异常 —— 成绩不该拖垮课表刷新。
+     */
+    fun fetchRecordsHarvest(): String? {
+        fun page(path: String): String {
+            val r = call("GET", path)
+            return if (r.code in 200..299) r.text else ""
+        }
+        fun jsonOrNull(path: String): String? {
+            val t = page(path).trim()
+            return t.takeIf { it.startsWith("{") || it.startsWith("[") }
+        }
+        fun inlineArray(html: String, name: String): String? {
+            val m = Regex("""var\s+$name\s*=\s*(\[[\s\S]*?\])\s*;""").find(html) ?: return null
+            val json = top.ccbase.campus.school.jsLiteralToJson(m.groupValues[1]) ?: return null
+            return json.takeIf { runCatching { JSON.parseToJsonElement(it) }.isSuccess }
+        }
+
+        val examsHtml = page("$STUDENT/for-std/exam-arrange")
+        val gradesHtml = page("$STUDENT/for-std/grade/sheet")
+        val sid = Regex("""var\s+studentId\s*=\s*(\d+)""").find(gradesHtml)?.groupValues?.get(1)
+        val examArr = inlineArray(examsHtml, "studentExamList")
+        val stageArr = inlineArray(gradesHtml, "studentStageGrades")
+        val info = sid?.let { jsonOrNull("$STUDENT/for-std/grade/sheet/info/$it?semester=") }
+        val gpa = sid?.let { jsonOrNull("$STUDENT/for-std/grade/sheet/get-gpa-rank-by-std/$it") }
+        if (examArr == null && stageArr == null && info == null && gpa == null) return null
+
+        val examArrays = if (examArr != null) """[{"name":"studentExamList","rows":$examArr}]""" else "[]"
+        val gradeArrays = if (stageArr != null) """[{"name":"studentStageGrades","rows":$stageArr}]""" else "[]"
+        val sb = StringBuilder()
+        sb.append("""{"exams":{"arrays":$examArrays,"tables":[]}""")
+        sb.append(""","grades":{"arrays":$gradeArrays,"tables":[]}""")
+        info?.let { sb.append(""","gradeInfo":$it""") }
+        gpa?.let { sb.append(""","gpaRank":$it""") }
+        sb.append("}")
+        return sb.toString()
+    }
+
+    /**
      * 当前学期 id：取 `var semesters` 列表，用 `var currentSemester` 的 abbrEn 匹配。
      * （不能用非贪婪正则抓 id —— 会抓到嵌套对象里的 `'id':1`。）
      */

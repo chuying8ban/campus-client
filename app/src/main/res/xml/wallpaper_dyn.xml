@@ -3,4 +3,4 @@
      2026-10-19：真 60 帧只有这条路（RemoteViews 没有连续动画）。 -->
 <wallpaper xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/wallpaper_dyn_desc"
-    android:thumbnail="@drawable/ic_launcher" />
+    android:thumbnail="@mipmap/ic_launcher" />

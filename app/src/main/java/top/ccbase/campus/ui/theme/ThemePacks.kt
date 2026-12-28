@@ -147,7 +147,7 @@ object ThemePacks {
         tags = emptyList(),
         url = url,
         thumbUrl = url,
-        author = "校园助手",
+        author = "石克郎助手",
         license = "原创",
         kind = "illustration",
         orient = "portrait",

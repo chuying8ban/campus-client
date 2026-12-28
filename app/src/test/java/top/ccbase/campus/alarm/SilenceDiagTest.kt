@@ -173,8 +173,8 @@ class SilenceDiagTest {
         // 页名以用户实机为准：他那台小米上这一页叫「模式访问权限」（2026-09-17 截图），
         // 所以文案要把各品牌叫法都写上，光写一个名字等于把人带沟里。
         assertTrue("必须说清各品牌叫法：$text", text.contains("模式访问权限"))
-        assertTrue("要说清去哪一项里找：$text", text.contains("校园"))
-        assertTrue("必须点到 App 的名字（系统里叫「校园」）：$text", text.contains("校园"))
+        assertTrue("要说清去哪一项里找：$text", text.contains("石克郎助手"))
+        assertTrue("必须点到 App 的名字（系统里叫「石克郎助手」）：$text", text.contains("石克郎助手"))
         assertTrue("要把后果讲出来（静默丢掉，不报错）：$text", text.contains("静默"))
     }
 

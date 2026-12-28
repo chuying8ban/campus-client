@@ -30,7 +30,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
@@ -126,14 +126,15 @@ enum class CampusTab(val label: String, val icon: ImageVector, val soon: String)
     // 并且是资源的**唯一**入口（点一门课进去看课程信息 + 资料）。
     // 它是公共资源目录（所有同学探过的活链接，按课程 / 按类型摊开），挑中的会落成
     // 「学习」页里的一条任务 —— 所以图标用"目录"那种意思的 List，跟「学习」的勾区分开。
-    // 2026-12-25 用户口径：「把学习库功能取消掉，换成空教室」—— 这一格现在是空教室查询。
-    ROOMFREE("空教室", Icons.Filled.Search, "查这个时段哪些教室空着"),
+    // 2026-12-25 用户口径：「把学习库功能取消掉，换成空教室」；
+    // 2026-12-28 又定：「在 app 底下加一个教务的板块，把空教室查询和成绩查询都放进去」
+    // → 这一格现在是「教务」，里面两段：空教室 / 成绩（见 AcademicScreen）。
+    ACADEMIC("教务", Icons.AutoMirrored.Filled.List, "空教室查询、成绩单"),
     // 2026-10-18 用户要求：「外观单独放在一个标签里，和其他四个标签并列」。
     // 之前是「我的」里的一个入口 + 一个整屏浮层，等于同一件事两个入口；现在只留这一格。
     APPEARANCE("外观", Icons.Filled.Create, "App 主题、背景图、桌面小组件配色"),
-    // 考试 / 成绩：从「我的」点进去的次页，不占底部导航（只在 extra 里出现）
+    // 考试安排：从「我的」点进去的次页，不占底部导航（只在 extra 里出现）
     EXAM("考试", Icons.Filled.DateRange, "考试时间、考场、倒计时"),
-    GRADE("成绩", Icons.Filled.List, "成绩单、平均绩点、已修学分"),
     ME("我的", Icons.Filled.Person, "账户 / 密码管理 / 关于"),
 }
 
@@ -143,8 +144,7 @@ private val CampusTab.accent: androidx.compose.ui.graphics.Color
         CampusTab.TODAY -> C.violet
         CampusTab.SCHEDULE -> C.cyan
         CampusTab.EXAM -> C.amber
-        CampusTab.GRADE -> C.green
-        CampusTab.ROOMFREE -> C.cyan
+        CampusTab.ACADEMIC -> C.green
         CampusTab.APPEARANCE -> C.magenta
         CampusTab.ME -> C.violet
     }
@@ -399,8 +399,20 @@ fun CampusShell(version: String, onLogin: () -> Unit) {
         lastTtCheck = now
         scope.launch {
             val appNow = appCtx.applicationContext as CampusApplication
-            // 开了长期登录：每次进 App / 回前台自动用本机会话刷一次教务课表（纯 HTTP，不弹登录页）
-            runCatching { top.ccbase.campus.school.AutoTimetableRefresh.refresh(appCtx, appNow.db) }
+            // 开了长期登录：每次进 App / 回前台自动用本机会话刷一次教务课表（纯 HTTP，不弹登录页）。
+            // 会话已过期（EamsAuthLost / 本机没会话）→ 交给 AutoRelogin 用不可见 WebView 自动续登。
+            val auto = runCatching {
+                top.ccbase.campus.school.AutoTimetableRefresh.refresh(appCtx, appNow.db)
+            }.getOrNull()
+            if (auto is top.ccbase.campus.school.AutoRefreshResult.Failed && auto.sessionExpired) {
+                val r = runCatching {
+                    top.ccbase.campus.school.AutoRelogin.attempt(appCtx, appNow.db)
+                }.getOrNull()
+                // 自动续登没做（没存门户账密 / 没前台 Activity）→ 至少把「会话过期」记下来
+                if (r == null) {
+                    withContext(Dispatchers.IO) { runCatching { PlanApplier.recordCheck(appNow.db, auto.message) } }
+                }
+            }
             val t = withContext(Dispatchers.IO) { TokenStore.token(appCtx) } ?: return@launch
             try {
                 when (val r = withTimeout(60_000) {
@@ -457,7 +469,7 @@ fun CampusShell(version: String, onLogin: () -> Unit) {
     // 所以这里**不再拿 TokenStore.canGrab 当判据**：那是登录那一刻写进本地的值，老用户装上
     // 这个版本也不会重新登录，于是永远看不到那一格。服务端同时把监控那几个接口从 can_grab
     // 放开成"登录即可"（`grab/config` 那个总开关仍只给作者），界面和服务端的判据这才对得上。
-    val tabs = CampusTab.entries.filter { it != CampusTab.EXAM && it != CampusTab.GRADE }
+    val tabs = CampusTab.entries.filter { it != CampusTab.EXAM }
 
     Box(Modifier.fillMaxSize()) {
     Scaffold(
@@ -545,8 +557,7 @@ fun CampusShell(version: String, onLogin: () -> Unit) {
                     },
                 )
                 CampusTab.EXAM -> top.ccbase.campus.ui.records.ExamScreen(app.db)
-                CampusTab.GRADE -> top.ccbase.campus.ui.records.GradeScreen(app.db)
-                CampusTab.ROOMFREE -> top.ccbase.campus.ui.records.RoomFreeScreen(app.db)
+                CampusTab.ACADEMIC -> top.ccbase.campus.ui.records.AcademicScreen(app.db)
                 CampusTab.ME -> MeScreen(
                     // 监控**不再从「我的」进**（用户口径 2026-09-30：「把我的里面的监控删了」）——
                     // 入口只剩底部菜单栏那一格，同一件事不留两个入口。
@@ -601,7 +612,6 @@ fun CampusShell(version: String, onLogin: () -> Unit) {
                     onOpenPermissions = { showPerms = true },
                     onOpenFeedback = { showFeedback = true },
                     onOpenExam = { extra = CampusTab.EXAM },
-                    onOpenGrade = { extra = CampusTab.GRADE },
                 )
                 else -> ShellScreen(shown, version)
             }
