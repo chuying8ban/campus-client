@@ -29,9 +29,10 @@ import top.ccbase.campus.ui.theme.C
 import top.ccbase.campus.ui.theme.pageSurface
 
 /**
- * 底部「教务」板块（2026-12-28 用户口径：「在 app 底下加一个教务的板块，把空教室查询和成绩查询都放进去」）。
+ * 底部「校园」板块（2026-12-28 用户口径：「把底下教务改成校园，空教室和成绩不动，
+ * 把到梦空间和校园通知放进去」）。
  *
- * 两段切换：空教室（实时问教务） / 成绩（更新课表时顺带读回的本机快照）。
+ * 四段切换：空教室（实时问教务） / 成绩（本机快照） / 到梦空间（二课） / 校园通知（官网公告）。
  * 两页各自不再是完整页：`embedded = true` 时把它们的标题收掉，由这里统一出「教务」页头。
  */
 @Composable
@@ -40,9 +41,9 @@ fun AcademicScreen(db: CampusDb, initialPane: Int = 0) {
 
     Column(Modifier.fillMaxSize().pageSurface) {
         Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 44.dp, bottom = 8.dp)) {
-            Text("教务", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = C.txt)
+            Text("校园", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = C.txt)
             Spacer(Modifier.height(2.dp))
-            Text("空教室查询 · 成绩单", fontSize = 11.5.sp, color = C.txt3)
+            Text("空教室 · 成绩 · 到梦空间 · 校园通知", fontSize = 11.5.sp, color = C.txt3)
         }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 22.dp)
@@ -52,12 +53,16 @@ fun AcademicScreen(db: CampusDb, initialPane: Int = 0) {
         ) {
             PaneChip("空教室", pane == 0, Modifier.weight(1f)) { pane = 0 }
             PaneChip("成绩", pane == 1, Modifier.weight(1f)) { pane = 1 }
+            PaneChip("到梦空间", pane == 2, Modifier.weight(1f)) { pane = 2 }
+            PaneChip("校园通知", pane == 3, Modifier.weight(1f)) { pane = 3 }
         }
         Spacer(Modifier.height(6.dp))
         Box(Modifier.weight(1f)) {
             when (pane) {
                 0 -> RoomFreeScreen(db, embedded = true)
-                else -> GradeScreen(db, embedded = true)
+                1 -> GradeScreen(db, embedded = true)
+                2 -> DreamScreen(embedded = true)
+                else -> NoticesScreen(embedded = true)
             }
         }
     }
@@ -79,7 +84,7 @@ private fun PaneChip(
     ) {
         Text(
             text,
-            fontSize = 13.sp,
+            fontSize = 12.5.sp,
             color = if (on) Color.White else C.txt2,
             fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
             maxLines = 1,

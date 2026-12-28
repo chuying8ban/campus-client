@@ -63,6 +63,7 @@ fun RoomFreeScreen(db: CampusDb, embedded: Boolean = false) {
     var bldFilter by remember { mutableStateOf<String?>(null) }   // null = 全部楼栋
     var typeFilter by remember { mutableStateOf<String?>(null) }  // null = 全部类型
     var catOpen by remember { mutableStateOf(false) }             // 分类卡默认收起
+    var filterOpen by remember { mutableStateOf(false) }          // 时间筛选卡默认收起（太占空间，2026-12-28 用户要求）
 
     LaunchedEffect(Unit) {
         semesterStart = withContext(Dispatchers.IO) { db.dao().metaGet("semester_start") } ?: "2026-08-31"
@@ -116,39 +117,61 @@ fun RoomFreeScreen(db: CampusDb, embedded: Boolean = false) {
         } else {
             Spacer(Modifier.height(4.dp))
         }
-        // 筛选卡
+        // 时间筛选卡：默认收起成一行摘要（周次 · 星期 · 时段），点一下展开（2026-12-28 用户要求）
+        val dayLabel = when {
+            day == today.dayOfWeek.value -> "今天"
+            day == today.plusDays(1).dayOfWeek.value -> "明天"
+            else -> "周" + "一二三四五六日"[day - 1]
+        }
+        val slotLabel = when (slot) { 1 -> "上午"; 2 -> "下午"; 3 -> "晚上"; else -> "全天" }
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 22.dp)
                 .background(C.card, RoundedCornerShape(16.dp))
                 .border(1.dp, C.line, RoundedCornerShape(16.dp))
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("周次", fontSize = 11.5.sp, color = C.txt3, modifier = Modifier.width(34.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip("本周", weekOffset == 0) { weekOffset = 0 }
-                    Chip("下周", weekOffset == 1) { weekOffset = 1 }
-                }
+            Row(
+                Modifier.fillMaxWidth().clickable { filterOpen = !filterOpen },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("时间", fontSize = 11.5.sp, color = C.txt3)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "第 $week 周 · $dayLabel · $slotLabel",
+                    fontSize = 12.5.sp, color = C.txt2, maxLines = 1,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(if (filterOpen) "收起 ▴" else "筛选 ▾", fontSize = 11.5.sp, color = C.violet)
             }
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("时段", fontSize = 11.5.sp, color = C.txt3, modifier = Modifier.width(34.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip("全天", slot == 0) { slot = 0 }
-                    Chip("上午", slot == 1) { slot = 1 }
-                    Chip("下午", slot == 2) { slot = 2 }
-                    Chip("晚上", slot == 3) { slot = 3 }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (d in 1..7) {
-                    val label = when {
-                        d == today.dayOfWeek.value -> "今天"
-                        d == today.plusDays(1).dayOfWeek.value -> "明天"
-                        else -> "周" + "一二三四五六日"[d - 1]
+            if (filterOpen) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("周次", fontSize = 11.5.sp, color = C.txt3, modifier = Modifier.width(34.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Chip("本周", weekOffset == 0) { weekOffset = 0 }
+                        Chip("下周", weekOffset == 1) { weekOffset = 1 }
                     }
-                    Chip(label, day == d, Modifier.weight(1f), compact = true) { day = d }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("时段", fontSize = 11.5.sp, color = C.txt3, modifier = Modifier.width(34.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Chip("全天", slot == 0) { slot = 0 }
+                        Chip("上午", slot == 1) { slot = 1 }
+                        Chip("下午", slot == 2) { slot = 2 }
+                        Chip("晚上", slot == 3) { slot = 3 }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (d in 1..7) {
+                        val label = when {
+                            d == today.dayOfWeek.value -> "今天"
+                            d == today.plusDays(1).dayOfWeek.value -> "明天"
+                            else -> "周" + "一二三四五六日"[d - 1]
+                        }
+                        Chip(label, day == d, Modifier.weight(1f), compact = true) { day = d }
+                    }
                 }
             }
         }

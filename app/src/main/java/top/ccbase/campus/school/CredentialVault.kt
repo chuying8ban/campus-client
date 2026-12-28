@@ -77,20 +77,29 @@ object CredentialVault {
 
     /** 存一份到指定系统（覆盖同槽旧的）。失败返回 false —— 调用方要告诉用户"没存上"。 */
     fun save(ctx: Context, realm: Realm, user: String, pass: String): Boolean = runCatching {
-        if (user.isBlank() || pass.isEmpty()) return false
         migrateLegacy(ctx)
+        saveNamed(ctx, realm.key, user, pass)
+    }.getOrDefault(false)
+
+    /** 存一份到指定 key（到梦空间这种不在 Realm 枚举里的第三方账号用它，别污染学校那两个槽）。 */
+    fun saveNamed(ctx: Context, key: String, user: String, pass: String): Boolean = runCatching {
+        if (user.isBlank() || pass.isEmpty()) return false
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val ct = cipher.doFinal("$user\n$pass".toByteArray(Charsets.UTF_8))
         val blob = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" +
             Base64.encodeToString(ct, Base64.NO_WRAP)
-        prefs(ctx).edit().putString(realm.key, blob).commit()
+        prefs(ctx).edit().putString(key, blob).commit()
     }.getOrDefault(false)
 
     /** 只读指定系统那一份；另一个系统的凭据**永远不会**从这里漏出来。 */
     fun load(ctx: Context, realm: Realm): Pair<String, String>? = runCatching {
         migrateLegacy(ctx)
-        val blob = prefs(ctx).getString(realm.key, null) ?: return null
+        loadNamed(ctx, realm.key)
+    }.getOrNull()
+
+    fun loadNamed(ctx: Context, key: String): Pair<String, String>? = runCatching {
+        val blob = prefs(ctx).getString(key, null) ?: return null
         val (ivB64, ctB64) = blob.split(":", limit = 2).takeIf { it.size == 2 } ?: return null
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(

@@ -129,7 +129,7 @@ enum class CampusTab(val label: String, val icon: ImageVector, val soon: String)
     // 2026-12-25 用户口径：「把学习库功能取消掉，换成空教室」；
     // 2026-12-28 又定：「在 app 底下加一个教务的板块，把空教室查询和成绩查询都放进去」
     // → 这一格现在是「教务」，里面两段：空教室 / 成绩（见 AcademicScreen）。
-    ACADEMIC("教务", Icons.AutoMirrored.Filled.List, "空教室查询、成绩单"),
+    ACADEMIC("校园", Icons.AutoMirrored.Filled.List, "空教室、成绩、到梦空间、校园通知"),
     // 2026-10-18 用户要求：「外观单独放在一个标签里，和其他四个标签并列」。
     // 之前是「我的」里的一个入口 + 一个整屏浮层，等于同一件事两个入口；现在只留这一格。
     APPEARANCE("外观", Icons.Filled.Create, "App 主题、背景图、桌面小组件配色"),

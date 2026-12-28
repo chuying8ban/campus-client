@@ -56,6 +56,9 @@ class TabWiringTest {
         val ac = File("src/main/java/top/ccbase/campus/ui/records/AcademicScreen.kt").readText()
         assertTrue("教务板块里必须有空教室", ac.contains("RoomFreeScreen("))
         assertTrue("教务板块里必须有成绩", ac.contains("GradeScreen("))
+        assertTrue("校园板块里必须到梦空间", ac.contains("DreamScreen("))
+        assertTrue("校园板块里必须有校园通知", ac.contains("NoticesScreen("))
+        assertTrue("底部标签名要改成「校园」", src.contains("ACADEMIC(\"校园\""))
         // 旧的「空教室」独立 tab 与「成绩」次页入口都并进来了：不许留重复入口
         assertTrue("CampusTab.ROOMFREE 已并进 ACADEMIC", !src.contains("CampusTab.ROOMFREE"))
         assertTrue("CampusTab.GRADE 已并进 ACADEMIC", !src.contains("CampusTab.GRADE"))
